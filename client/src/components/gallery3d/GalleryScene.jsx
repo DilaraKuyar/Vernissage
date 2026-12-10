@@ -1,1 +1,239 @@
-//.
+// The visitor-facing 3D exhibition room: owns walk/focus/tour state and layers the HTML controls over the canvas.
+/*
+ * Usage (e.g. in pages/ExhibitionPage.jsx):
+ *   import { GalleryScene } from '../components/gallery3d/index.js';
+ *   <div className="h-[70vh]">
+ *     <GalleryScene exhibition={exhibition} onExit={() => setView('list')} />
+ *   </div>
+ *
+ * Props
+ * - exhibition (required): the exhibition detail exactly as GET /api/exhibitions/:id returns it (plan section 6):
+ *     { _id, title, description, roomTheme, owner: { username },
+ *       items: [{ slot, wallText, artwork: { source, itemKey, metObjectId, title, artist, date, imageUrl },
+ *                 reactions, myReaction }] }
+ *   - each artwork hangs on item.slot (config/roomLayout.js); the info panel shows item.wallText
+ *   - room colors follow exhibition.roomTheme ('white' | 'dark' | 'warm'); the visitor cannot change them
+ *   - the south wall shows exhibition.title and the curator's username
+ * - onExit (optional): called by the "Odadan çık" button, e.g. to switch the page to ListView or close the
+ *   editor's 3D preview modal. Without it the button is hidden.
+ *
+ * Notes
+ * - Fills its parent (h-full w-full): give the parent a height.
+ * - Fetches nothing: the page loads the exhibition and passes it in.
+ * - Use useCanRender3D() to decide whether to open this or ListView first (false on phones / without WebGL).
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import GalleryCanvas from './GalleryCanvas.jsx';
+import SceneErrorBoundary from './SceneErrorBoundary.jsx';
+import LoadingScreen from './LoadingScreen.jsx';
+import HelpCard from './HelpCard.jsx';
+import TourControls from './TourControls.jsx';
+import InfoPanel from './InfoPanel.jsx';
+import Crosshair from './Crosshair.jsx';
+import StartWalkButton from './StartWalkButton.jsx';
+import { useDeviceProfile } from './hooks/useDeviceProfile.js';
+import { usePointerLock } from './hooks/usePointerLock.js';
+import { useGuidedTour } from './hooks/useGuidedTour.js';
+import { useFocusKeyboard } from './hooks/useFocusKeyboard.js';
+import { getOrderedItems } from './utils/exhibitionItems.js';
+import { SLOTS } from '../../config/roomLayout.js';
+import { DEFAULT_THEME, THEMES } from '../../config/galleryThemes.js';
+import { CLICK_MOVE_TOLERANCE } from '../../config/gallerySettings.js';
+
+export default function GalleryScene({ exhibition, onExit }) {
+  // Artworks in slot order; "index" below always means a position in this list (used by previous/next and the tour).
+  const items = useMemo(() => getOrderedItems(exhibition?.items), [exhibition?.items]);
+  const theme = THEMES[exhibition?.roomTheme] ?? THEMES[DEFAULT_THEME];
+  const title = exhibition?.title ?? '';
+  const curatorName = exhibition?.owner?.username;
+
+  const { isTouch, isNarrow } = useDeviceProfile();
+  const [focusedIndex, setFocusedIndex] = useState(null);
+  const [touring, setTouring] = useState(false);
+  const [hoveredSlot, setHoveredSlot] = useState(null);
+  const [helpOpen, setHelpOpen] = useState(true);
+  const controlsRef = useRef(null);
+  const {
+    isLocked,
+    lockUnavailable,
+    requestPointerLock,
+    exitPointerLock,
+    handleLock,
+    handleUnlock,
+  } = usePointerLock(controlsRef);
+  const dragStart = useRef(null);
+
+  // Without pointer lock (refused by the browser, e.g. inside some iframes) walking falls back to WASD + drag-to-look.
+  const freeWalk = lockUnavailable && !isTouch;
+  const total = items.length;
+  const focusedItem = focusedIndex === null ? null : (items[focusedIndex] ?? null);
+  const mode = focusedItem ? 'focus' : 'walk';
+  const focusedSlot = focusedItem ? SLOTS[focusedItem.slot] : null;
+
+  // If the page passes a shorter exhibition (e.g. an artwork was removed), drop a focus that no longer exists.
+  useEffect(() => {
+    if (focusedIndex !== null && focusedIndex >= total) {
+      setFocusedIndex(null);
+      setTouring(false);
+    }
+  }, [focusedIndex, total]);
+
+  // --- Focus mode ---
+  const focusSlot = useCallback(
+    (slot) => {
+      const index = items.findIndex((item) => item.slot === slot);
+      if (index === -1) return;
+      exitPointerLock();
+      setFocusedIndex(index);
+    },
+    [items, exitPointerLock]
+  );
+
+  const showPrevious = useCallback(() => {
+    if (total === 0) return;
+    setFocusedIndex((i) => (i === null ? 0 : (i - 1 + total) % total));
+  }, [total]);
+
+  const showNext = useCallback(() => {
+    if (total === 0) return;
+    setFocusedIndex((i) => (i === null ? 0 : (i + 1) % total));
+  }, [total]);
+
+  const leaveFocus = useCallback(() => {
+    setTouring(false);
+    setFocusedIndex(null);
+  }, []);
+
+  // The close button is a real click, so we may re-enter pointer lock right away.
+  const closeAndWalk = useCallback(() => {
+    leaveFocus();
+    if (!isTouch && !lockUnavailable) requestPointerLock();
+  }, [leaveFocus, isTouch, lockUnavailable, requestPointerLock]);
+
+  // --- Guided tour ---
+  const startTour = useCallback(() => {
+    if (total === 0) return;
+    exitPointerLock();
+    setTouring(true);
+    setFocusedIndex(0);
+  }, [total, exitPointerLock]);
+
+  const stopTour = useCallback(() => setTouring(false), []);
+
+  useGuidedTour({
+    touring,
+    focusedIndex,
+    total,
+    onAdvance: setFocusedIndex,
+    onFinish: stopTour,
+  });
+  useFocusKeyboard({
+    enabled: mode === 'focus',
+    touring,
+    onPrevious: showPrevious,
+    onNext: showNext,
+    onStopTour: stopTour,
+    onClose: leaveFocus,
+  });
+
+  // Dragging on the canvas during the tour means the user wants control back.
+  const handleCanvasPointerDown = (event) => {
+    dragStart.current = { x: event.clientX, y: event.clientY };
+  };
+  const handleCanvasPointerMove = (event) => {
+    if (!touring || !dragStart.current || event.buttons === 0) return;
+    const moved = Math.hypot(
+      event.clientX - dragStart.current.x,
+      event.clientY - dragStart.current.y
+    );
+    if (moved > CLICK_MOVE_TOLERANCE) stopTour();
+  };
+  const handleCanvasPointerUp = () => {
+    dragStart.current = null;
+  };
+
+  const hasArtworks = total > 0;
+  const showStartButton = !isTouch && !freeWalk && mode === 'walk' && !isLocked;
+  const helpVariant = isTouch ? 'touch' : freeWalk ? 'dragMouse' : 'pointerLock';
+
+  return (
+    <div className="relative h-full w-full overflow-hidden bg-cream font-sans">
+      <div
+        className="absolute inset-0"
+        onPointerDown={handleCanvasPointerDown}
+        onPointerMove={handleCanvasPointerMove}
+        onPointerUp={handleCanvasPointerUp}
+      >
+        <SceneErrorBoundary onExit={onExit}>
+          <GalleryCanvas
+            items={items}
+            theme={theme}
+            title={title}
+            curatorName={curatorName}
+            isTouch={isTouch}
+            isNarrow={isNarrow}
+            mode={mode}
+            focusedSlot={focusedSlot}
+            isLocked={isLocked}
+            freeWalk={freeWalk}
+            hoveredSlot={hoveredSlot}
+            controlsRef={controlsRef}
+            onLock={handleLock}
+            onUnlock={handleUnlock}
+            onHoverChange={setHoveredSlot}
+            onSelectSlot={focusSlot}
+          />
+        </SceneErrorBoundary>
+      </div>
+
+      {helpOpen && !isLocked && (
+        <HelpCard variant={helpVariant} onClose={() => setHelpOpen(false)} />
+      )}
+
+      {!isLocked && (
+        <div className="absolute top-4 right-4 z-20 flex flex-col items-end gap-2 sm:flex-row sm:items-center">
+          <TourControls
+            touring={touring}
+            currentIndex={focusedIndex}
+            total={total}
+            disabled={!hasArtworks}
+            onStart={startTour}
+            onStop={stopTour}
+          />
+          {onExit && (
+            <button
+              type="button"
+              onClick={onExit}
+              className="border border-cream-dark bg-cream/95 px-4 py-2 text-xs tracking-wide text-ink shadow-md backdrop-blur transition hover:bg-cream-dark"
+            >
+              Odadan çık
+            </button>
+          )}
+        </div>
+      )}
+
+      {!hasArtworks && (
+        <div className="pointer-events-none absolute inset-x-0 top-1/3 z-20 flex justify-center px-6">
+          <p className="border border-cream-dark bg-cream/95 px-5 py-3 text-sm text-ink-soft shadow-md">
+            Bu sergide henüz eser yok.
+          </p>
+        </div>
+      )}
+
+      {isLocked && <Crosshair onArtwork={hoveredSlot !== null} />}
+      {showStartButton && <StartWalkButton onStart={requestPointerLock} />}
+
+      <InfoPanel
+        item={focusedItem}
+        index={focusedIndex ?? 0}
+        total={total}
+        touring={touring}
+        onPrevious={showPrevious}
+        onNext={showNext}
+        onClose={closeAndWalk}
+      />
+
+      <LoadingScreen title={title} curatorName={curatorName} enabled={hasArtworks} />
+    </div>
+  );
+}
