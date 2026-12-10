@@ -2,8 +2,14 @@
 /*
  * Usage (e.g. in pages/ExhibitionPage.jsx):
  *   import { GalleryScene } from '../components/gallery3d/index.js';
- *   <div className="h-[70vh]">
- *     <GalleryScene exhibition={exhibition} onExit={() => setView('list')} />
+ *   // Phones: most of the screen (4rem = the navbar's height); wider screens: a 70vh section.
+ *   <div className="h-[calc(100dvh-4rem)] sm:h-[70vh]">
+ *     <GalleryScene
+ *       exhibition={exhibition}
+ *       onExit={() => setView('list')}
+ *       onReact={(itemKey, type) => reactToItem(exhibition._id, itemKey, type)}
+ *       onRefresh={reloadExhibition}
+ *     />
  *   </div>
  *
  * Props
@@ -14,13 +20,32 @@
  *   - each artwork hangs on item.slot (config/roomLayout.js); the info panel shows item.wallText
  *   - room colors follow exhibition.roomTheme ('white' | 'dark' | 'warm'); the visitor cannot change them
  *   - the south wall shows exhibition.title and the curator's username
+ *   - item.reactions ({ moving, surprising, thoughtful }) and item.myReaction (one of those types or null)
+ *     feed the info panel's reaction buttons; the artwork with the most reactions gets a brass halo, a gold
+ *     leaf strip and gold sparkles (none when every total is 0 or the top is shared). Counts that rise with a
+ *     refresh are shown as reactions from other visitors (brass flash and "+1").
  * - onExit (optional): called by the "Exit room" button, e.g. to switch the page to ListView or close the
  *   editor's 3D preview modal. Without it the button is hidden.
+ * - onReact (optional): (itemKey, type) => Promise<{ counts: { moving, surprising, thoughtful }, myReaction }>,
+ *   type is 'moving' | 'surprising' | 'thoughtful'. The page sends POST /api/exhibitions/:id/items/:itemKey/reactions
+ *   (with visitorId for guests) and resolves with the response body; the same type again removes the
+ *   reaction, another type replaces it. The panel updates at once and rolls back with a short message if the
+ *   promise rejects. Without onReact the counts are shown but the buttons are inactive.
+ * - onRefresh (optional): () => void | Promise. The page refetches GET /api/exhibitions/:id and passes the new
+ *   exhibition in. Called every REACTION_REFRESH_MS (config/gallerySettings.js) while the info panel is open
+ *   and the browser tab is visible, so reactions from other devices show up. Without it nothing is refreshed.
+ * - onFocusChange (optional): (itemKey | null) => void, called when the info panel opens on another artwork or
+ *   closes. Pages do not need it (the dev page uses it to simulate visitors); ExhibitionPage can leave it out.
  *
  * Notes
- * - Fills its parent (h-full w-full): give the parent a height.
+ * - Fills its parent (h-full w-full): give the parent a height. On phones give it most of the screen, e.g.
+ *   h-[calc(100dvh-<navbar height>)]: the info panel opens as a bottom sheet over the lower part and the camera
+ *   frames the artwork in the space above it, so a short room (70vh) leaves only a small picture. Use dvh, not
+ *   vh: dvh follows Safari's toolbars, vh is taller than the visible area while they are shown.
+ * - The sheet's buttons keep clear of the iPhone home bar when the page's viewport meta has viewport-fit=cover.
  * - Fetches nothing: the page loads the exhibition and passes it in.
  * - Use useCanRender3D() to decide whether to open this or ListView first (false on phones / without WebGL).
+ * - Honors the system "reduce motion" setting: no sparkle drift, breathing or button animations.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import GalleryCanvas from './GalleryCanvas.jsx';
@@ -36,20 +61,34 @@ import { useDeviceProfile } from './hooks/useDeviceProfile.js';
 import { usePointerLock } from './hooks/usePointerLock.js';
 import { useGuidedTour } from './hooks/useGuidedTour.js';
 import { useFocusKeyboard } from './hooks/useFocusKeyboard.js';
+import { useReactions } from './hooks/useReactions.js';
+import { useReactionRefresh } from './hooks/useReactionRefresh.js';
+import { useMeasuredBox } from './hooks/useMeasuredBox.js';
 import { getOrderedItems } from './utils/exhibitionItems.js';
+import { getMostReactedSlot } from './utils/reactions.js';
 import { SLOTS } from '../../config/roomLayout.js';
 import { DEFAULT_THEME, THEMES } from '../../config/galleryThemes.js';
 import { CLICK_MOVE_TOLERANCE } from '../../config/gallerySettings.js';
 
-export default function GalleryScene({ exhibition, onExit }) {
+export default function GalleryScene({ exhibition, onExit, onReact, onRefresh, onFocusChange }) {
   // Artworks in slot order; "index" below always means a position in this list (used by previous/next and the tour).
-  const items = useMemo(() => getOrderedItems(exhibition?.items), [exhibition?.items]);
+  const orderedItems = useMemo(() => getOrderedItems(exhibition?.items), [exhibition?.items]);
+  // Same list with the reaction counts to show (this visitor's unsaved clicks included).
+  const { items, react, isPending, failedKey, liveIncrease } = useReactions(orderedItems, onReact);
+  const mostReactedSlot = useMemo(() => getMostReactedSlot(items), [items]);
   const theme = THEMES[exhibition?.roomTheme] ?? THEMES[DEFAULT_THEME];
   const title = exhibition?.title ?? '';
   const curatorName = exhibition?.owner?.username;
 
-  const { isTouch, isNarrow } = useDeviceProfile();
+  const { isTouch, isNarrow, sheetLayout, reducedMotion } = useDeviceProfile();
   const [focusedIndex, setFocusedIndex] = useState(null);
+  // Phones: the info sheet starts compact; "More about this work" expands it until another artwork opens.
+  const [infoExpanded, setInfoExpanded] = useState(false);
+  const [expandedIndex, setExpandedIndex] = useState(focusedIndex);
+  if (expandedIndex !== focusedIndex) {
+    setExpandedIndex(focusedIndex);
+    setInfoExpanded(false);
+  }
   const [touring, setTouring] = useState(false);
   const [hoveredSlot, setHoveredSlot] = useState(null);
   const [helpOpen, setHelpOpen] = useState(true);
@@ -72,6 +111,15 @@ export default function GalleryScene({ exhibition, onExit }) {
   // 'tourEnd': the closing card is open and the camera glides home; walking and picking wait until it closes.
   const mode = focusedItem ? 'focus' : tourEnded ? 'tourEnd' : 'walk';
   const focusedSlot = focusedItem ? SLOTS[focusedItem.slot] : null;
+
+  // Phones: the camera frames the artwork between the top buttons and the compact sheet, as measured. The
+  // sheet's size is frozen while it is expanded, so reading more does not move the camera.
+  const [sheetRef, sheetBox] = useMeasuredBox({ paused: infoExpanded });
+  const [topBarRef, topBarBox] = useMeasuredBox();
+  const framing = useMemo(
+    () => ({ sheet: sheetLayout, top: topBarBox?.bottom ?? 0, bottom: sheetBox?.height ?? null }),
+    [sheetLayout, topBarBox, sheetBox]
+  );
 
   // If the page passes a shorter exhibition (e.g. an artwork was removed), drop a focus that no longer exists.
   useEffect(() => {
@@ -134,6 +182,12 @@ export default function GalleryScene({ exhibition, onExit }) {
 
   const closeTourEnd = useCallback(() => setTourEnded(false), []);
 
+  // Opening the details during the tour stops it, so the visitor can read without the tour moving on.
+  const toggleDetails = useCallback(() => {
+    if (!infoExpanded) setTouring(false);
+    setInfoExpanded(!infoExpanded);
+  }, [infoExpanded]);
+
   // "Explore freely" is a real click, so on desktop we can go straight back to pointer-lock walking.
   const exploreFreely = useCallback(() => {
     setTourEnded(false);
@@ -147,6 +201,20 @@ export default function GalleryScene({ exhibition, onExit }) {
     onAdvance: setFocusedIndex,
     onFinish: finishTour,
   });
+  // Reactions: the panel's buttons act on the focused artwork; counts refresh while the panel is open.
+  const reactToFocused = useCallback((type) => react(focusedItem, type), [react, focusedItem]);
+  useReactionRefresh({ enabled: focusedItem !== null, onRefresh });
+  const focusedKey = focusedItem?.artwork.itemKey ?? null;
+  const focusedIncrease = focusedKey && liveIncrease?.byKey[focusedKey];
+
+  const latestOnFocusChange = useRef(onFocusChange);
+  useEffect(() => {
+    latestOnFocusChange.current = onFocusChange;
+  }, [onFocusChange]);
+  useEffect(() => {
+    latestOnFocusChange.current?.(focusedKey);
+  }, [focusedKey]);
+
   useFocusKeyboard({
     enabled: mode === 'focus',
     touring,
@@ -192,11 +260,14 @@ export default function GalleryScene({ exhibition, onExit }) {
             curatorName={curatorName}
             isTouch={isTouch}
             isNarrow={isNarrow}
+            reducedMotion={reducedMotion}
             mode={mode}
             focusedSlot={focusedSlot}
+            framing={framing}
             isLocked={isLocked}
             freeWalk={freeWalk}
             hoveredSlot={hoveredSlot}
+            mostReactedSlot={mostReactedSlot}
             controlsRef={controlsRef}
             onLock={handleLock}
             onUnlock={handleUnlock}
@@ -211,7 +282,10 @@ export default function GalleryScene({ exhibition, onExit }) {
       )}
 
       {!isLocked && (
-        <div className="absolute top-4 right-4 z-20 flex flex-col items-end gap-2 sm:flex-row sm:items-center">
+        <div
+          ref={topBarRef}
+          className="absolute top-4 right-4 z-20 flex flex-col items-end gap-2 sm:flex-row sm:items-center"
+        >
           <TourControls
             touring={touring}
             currentIndex={focusedIndex}
@@ -220,7 +294,8 @@ export default function GalleryScene({ exhibition, onExit }) {
             onStart={startTour}
             onStop={stopTour}
           />
-          {onExit && (
+          {/* Phones: hidden while an artwork is open (the sheet has Close), so it does not cover the frame. */}
+          {onExit && !(sheetLayout && focusedItem) && (
             <button
               type="button"
               onClick={onExit}
@@ -248,6 +323,16 @@ export default function GalleryScene({ exhibition, onExit }) {
         index={focusedIndex ?? 0}
         total={total}
         touring={touring}
+        mostReacted={focusedItem !== null && focusedItem.slot === mostReactedSlot}
+        reactionPending={focusedKey !== null && isPending(focusedKey)}
+        reactionFailed={focusedKey !== null && focusedKey === failedKey}
+        liveIncrease={focusedIncrease ? { id: liveIncrease.id, increases: focusedIncrease } : null}
+        reducedMotion={reducedMotion}
+        sheet={sheetLayout}
+        expanded={infoExpanded}
+        sheetRef={sheetRef}
+        onToggleDetails={toggleDetails}
+        onReact={onReact ? reactToFocused : undefined}
         onPrevious={showPrevious}
         onNext={showNext}
         onClose={closeAndWalk}

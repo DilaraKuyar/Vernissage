@@ -4,6 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 // Chrome rejects a new lock for about a second after the user pressed Esc; that is not a real failure.
 const RELOCK_COOLDOWN_MS = 1500;
 
+function isEscape(event) {
+  return event.code === 'Escape' || event.key === 'Escape';
+}
+
 export function usePointerLock(controlsRef) {
   const [isLocked, setIsLocked] = useState(false);
   const [lockUnavailable, setLockUnavailable] = useState(false);
@@ -27,6 +31,25 @@ export function usePointerLock(controlsRef) {
     },
     []
   );
+
+  // Safari sometimes keeps the lock on the first Esc: the keydown never reaches the page, only the keyup does,
+  // and the pointer stays locked until a second Esc. If an Esc reaches us while our canvas still holds the
+  // lock, release it ourselves. Chrome never passes Esc to the page while locked, so nothing changes there.
+  useEffect(() => {
+    if (!isLocked) return undefined;
+    const onKey = (event) => {
+      const element = controlsRef.current?.domElement;
+      if (isEscape(event) && element && document.pointerLockElement === element) {
+        document.exitPointerLock();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('keyup', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keyup', onKey, true);
+    };
+  }, [isLocked, controlsRef]);
 
   const requestPointerLock = useCallback(() => {
     const element = controlsRef.current?.domElement;
