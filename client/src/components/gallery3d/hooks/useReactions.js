@@ -1,7 +1,8 @@
-// Reaction state of the room: the exhibition's counts plus this visitor's optimistic clicks, synced with onReact.
+// Reaction state of the room: the exhibition's counts plus this visitor's optimistic clicks, synced with onReact,
+// and which counts other visitors raised in the latest refresh.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { REACTION_ERROR_MS } from '../../../config/gallerySettings.js';
-import { normalizeCounts, toggleReaction } from '../utils/reactions.js';
+import { findCountIncreases, normalizeCounts, toggleReaction } from '../utils/reactions.js';
 
 // Keeps only the entries whose click is still being saved.
 function keepPending(local) {
@@ -9,19 +10,25 @@ function keepPending(local) {
 }
 
 // items: the ordered exhibition items from props; onReact: GalleryScene's optional prop.
-// Returns the items with the counts to show, react(item, type), isPending(itemKey) and failedKey.
+// Returns the items with the counts to show, react(item, type), isPending(itemKey), failedKey and liveIncrease:
+// { id, byKey: { [itemKey]: { [type]: increase } } } for the latest refresh that raised a count (id grows by 1
+// each time), or null before any.
 export function useReactions(items, onReact) {
   // itemKey -> { reactions, myReaction, pending }: what this visitor's clicks changed locally.
   const [local, setLocal] = useState({});
   const [syncedItems, setSyncedItems] = useState(items);
   const [failure, setFailure] = useState(null); // { itemKey } of the last click that could not be saved
+  const [liveIncrease, setLiveIncrease] = useState(null);
   const pendingKeys = useRef(new Set());
   const itemsVersion = useRef(0);
 
   // New data from the page (e.g. after onRefresh) replaces local numbers, except where a click is still saving.
+  // Counts that rose compared with what was on screen came from other visitors.
   if (items !== syncedItems) {
+    const increases = findCountIncreases(syncedItems, items, local);
     setSyncedItems(items);
     setLocal(keepPending);
+    if (increases) setLiveIncrease((prev) => ({ id: (prev?.id ?? 0) + 1, byKey: increases }));
   }
   useEffect(() => {
     itemsVersion.current += 1;
@@ -88,5 +95,11 @@ export function useReactions(items, onReact) {
 
   const isPending = useCallback((itemKey) => Boolean(local[itemKey]?.pending), [local]);
 
-  return { items: liveItems, react, isPending, failedKey: failure?.itemKey ?? null };
+  return {
+    items: liveItems,
+    react,
+    isPending,
+    failedKey: failure?.itemKey ?? null,
+    liveIncrease,
+  };
 }

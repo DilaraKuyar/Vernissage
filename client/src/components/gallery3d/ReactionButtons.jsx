@@ -1,44 +1,60 @@
-// The info panel's three reaction buttons with their counts; the visitor's own reaction is shown pressed.
+// The info panel's reaction row: an inviting question and three buttons (Moving, Surprising, Thoughtful) with
+// their counts; the visitor's own reaction is shown pressed.
+import { useId } from 'react';
+import ReactionButton from './ReactionButton.jsx';
+import { BulbIcon, HeartIcon, SparkleIcon } from './ReactionIcons.jsx';
 import { REACTION_TYPES } from './utils/reactions.js';
 
-const LABELS = { moving: 'Moving', surprising: 'Surprising', thoughtful: 'Thoughtful' };
+const BUTTONS = {
+  moving: { label: 'Moving', Icon: HeartIcon },
+  surprising: { label: 'Surprising', Icon: SparkleIcon },
+  thoughtful: { label: 'Thoughtful', Icon: BulbIcon },
+};
 
 // onReact(type) is undefined when the page cannot save reactions: counts still show, the buttons are inactive.
 // pending: a click on this artwork is being saved (further clicks wait); failed: the last click was rolled back.
-export default function ReactionButtons({ reactions, myReaction, pending, failed, onReact }) {
+// liveIncrease: { id, increases: { [type]: n } } when the latest refresh raised this artwork's counts, else null.
+// Render with key={itemKey} so each artwork starts fresh (and the buttons shine once when it opens).
+export default function ReactionButtons({
+  reactions,
+  myReaction,
+  pending,
+  failed,
+  onReact,
+  liveIncrease,
+  reducedMotion,
+}) {
+  const questionId = useId();
   const interactive = Boolean(onReact);
 
   return (
     <div className="mt-6">
-      <p className="text-[11px] tracking-[0.3em] text-ink-soft uppercase">Reactions</p>
+      <p id={questionId} className="font-serif text-[15px] text-ink">
+        How does this piece make you feel?
+      </p>
       <div
         className="mt-3 grid grid-cols-3 gap-2"
         role="group"
-        aria-label="Reactions"
+        aria-labelledby={questionId}
         aria-busy={pending}
       >
-        {REACTION_TYPES.map((type) => {
-          const pressed = myReaction === type;
-          const hover = pressed ? 'hover:bg-ink/85' : 'hover:bg-cream-dark';
-          return (
-            <button
-              key={type}
-              type="button"
-              aria-pressed={pressed}
-              aria-label={`${LABELS[type]}, ${reactions[type]}`}
-              disabled={!interactive}
-              onClick={() => onReact(type)}
-              className={`flex min-h-14 flex-col items-center justify-center border px-1 py-2 transition ${
-                pressed ? 'border-ink bg-ink text-cream' : 'border-cream-dark text-ink'
-              } ${interactive ? (pending ? 'cursor-wait' : hover) : 'cursor-default'}`}
-            >
-              <span className="font-serif text-lg leading-none tabular-nums">
-                {reactions[type]}
-              </span>
-              <span className="mt-1.5 text-[11px] tracking-wide">{LABELS[type]}</span>
-            </button>
-          );
-        })}
+        {REACTION_TYPES.map((type, index) => (
+          <ReactionButton
+            key={type}
+            type={type}
+            label={BUTTONS[type].label}
+            Icon={BUTTONS[type].Icon}
+            count={reactions[type]}
+            pressed={myReaction === type}
+            interactive={interactive}
+            pending={pending}
+            onReact={onReact}
+            index={index}
+            liveId={liveIncrease?.id ?? 0}
+            liveAmount={liveIncrease?.increases[type] ?? 0}
+            reducedMotion={reducedMotion}
+          />
+        ))}
       </div>
       {failed && (
         <p role="alert" className="mt-2 text-xs text-red-700">

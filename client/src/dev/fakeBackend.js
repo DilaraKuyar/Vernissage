@@ -30,13 +30,16 @@ export function createFakeBackend(exhibition) {
       return { counts: { ...counts }, myReaction: item.myReaction };
     },
 
-    // Someone on another device reacts to a random artwork (shows up at the next refresh).
-    addVisitorReaction() {
-      if (data.items.length === 0) return;
-      const item = data.items[Math.floor(Math.random() * data.items.length)];
+    // Someone on another device reacts (shows up in the next snapshot). With itemKey, that artwork gets the
+    // reaction with probability `chance` (default: always); otherwise a random artwork does.
+    addVisitorReaction({ itemKey = null, chance = 1 } = {}) {
+      if (data.items.length === 0) return null;
+      const preferred = itemKey && Math.random() < chance ? findItem(itemKey) : null;
+      const item = preferred ?? data.items[Math.floor(Math.random() * data.items.length)];
       const type = REACTION_TYPES[Math.floor(Math.random() * REACTION_TYPES.length)];
       item.reactions = { moving: 0, surprising: 0, thoughtful: 0, ...item.reactions };
       item.reactions[type] += 1;
+      return { itemKey: item.artwork.itemKey, type };
     },
   };
 }

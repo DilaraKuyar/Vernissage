@@ -1,4 +1,5 @@
-// Reaction helpers: the three types, safe counts, the toggle rule of plan section 6 and the most-reacted artwork.
+// Reaction helpers: the three types, safe counts, the toggle rule of plan section 6, the most-reacted artwork and
+// which counts rose with fresh data (other visitors' reactions).
 
 export const REACTION_TYPES = ['moving', 'surprising', 'thoughtful'];
 
@@ -41,4 +42,27 @@ export function getMostReactedSlot(items) {
     }
   }
   return tied ? null : bestSlot;
+}
+
+// Compares the counts on screen with fresh items from the page (after onRefresh) and returns
+// { [itemKey]: { [type]: increase } } for every count that went up, or null when none did.
+// local holds this visitor's own changes (useReactions); artworks with a click still being saved are skipped,
+// so a count only counts as "from another visitor" when this visitor's own click cannot explain it.
+export function findCountIncreases(previousItems, nextItems, local = {}) {
+  const previousByKey = new Map(previousItems.map((item) => [item.artwork?.itemKey, item]));
+  const result = {};
+  for (const item of nextItems) {
+    const key = item.artwork?.itemKey;
+    const entry = local[key];
+    const previous = previousByKey.get(key);
+    if (!key || entry?.pending || (!entry && !previous)) continue;
+    const shown = entry ? entry.reactions : normalizeCounts(previous.reactions);
+    const fresh = normalizeCounts(item.reactions);
+    const increases = {};
+    for (const type of REACTION_TYPES) {
+      if (fresh[type] > shown[type]) increases[type] = fresh[type] - shown[type];
+    }
+    if (Object.keys(increases).length > 0) result[key] = increases;
+  }
+  return Object.keys(result).length > 0 ? result : null;
 }

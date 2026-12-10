@@ -25,13 +25,22 @@ export const INFO_PANEL_SIDE_MIN_WIDTH = 640; // below this the panel is a botto
 export const INFO_SHEET_FRACTION = 0.5; // bottom sheet height as a share of the screen (matches max-h-[50vh])
 export const CLICK_MOVE_TOLERANCE = 6; // pixels a press may move and still count as a click/tap
 
-// --- Reactions (useReactions.js, useReactionRefresh.js, FrameGlow.jsx) ---
+// --- Reactions (useReactions.js, useReactionRefresh.js) ---
 export const REACTION_REFRESH_MS = 5000; // how often counts are refreshed while the info panel is open
 export const REACTION_ERROR_MS = 4000; // how long "Couldn't save your reaction" stays visible
-export const FEATURED_GLOW_COLOR = '#d9a441'; // brass halo around the most-reacted artwork
-export const FEATURED_GLOW_OPACITY = 0.6;
+
+// --- Most-reacted highlight (FrameGlow.jsx, FrameSparkles.jsx) ---
+export const FEATURED_GLOW_COLOR = '#d9a441'; // brass halo on the wall around the most-reacted artwork
+export const FEATURED_GLOW_OPACITY = 0.7; // halo opacity at the top of a breath
 export const FEATURED_GLOW_SPREAD = 0.35; // meters the halo reaches beyond the frame
-export const FEATURED_GLOW_PULSE_SECONDS = 3.5; // one slow breath of the halo
+export const FEATURED_GLOW_PULSE_SECONDS = 4; // one slow breath of the halo
+export const FEATURED_GLOW_PULSE_DEPTH = 0.45; // share of the halo's opacity that fades and returns each breath
+export const FEATURED_LEAF_COLOR = '#c9a14a'; // gold leaf strip along the frame's inner edge
+export const FEATURED_LEAF_WIDTH = 0.012; // meters
+export const FEATURED_SPARKLE_COLOR = '#e2ad45'; // saturated gold so the sparkles also read on white walls
+export const FEATURED_SPARKLE_SPEED = 0.35; // drift speed of the sparkles (drei Sparkles units)
+export const FEATURED_SPARKLES_PER_METER = 5; // sparkles per meter of frame edge
+export const FEATURED_SPARKLES_PER_METER_NARROW = 2.5; // fewer on narrow screens
 
 // --- Artwork framing (Frame.jsx) ---
 export const MAX_ART_WIDTH = 2.2;

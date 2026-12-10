@@ -30,6 +30,7 @@ export default function GalleryCanvas({
   curatorName,
   isTouch,
   isNarrow,
+  reducedMotion,
   mode,
   focusedSlot,
   isLocked,
@@ -69,6 +70,8 @@ export default function GalleryCanvas({
             theme,
             highlighted: hoveredSlot === item.slot,
             featured: mostReactedSlot === item.slot,
+            reducedMotion,
+            isNarrow,
           };
           // A broken image keeps its place on the wall as a placeholder frame.
           return (

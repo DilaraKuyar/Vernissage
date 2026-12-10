@@ -210,6 +210,13 @@ const BROKEN_IMAGE_ITEMS = ITEMS.map((item) =>
     : item
 );
 
+// Spread over three walls (north, east, west) to check that each artwork hangs on its own slot. Slots 5 and 10
+// are tied at 10 reactions each and this visitor has not reacted to them yet, so at first no artwork glows and
+// the visitor's first reaction to either of them breaks the tie (a reaction to slot 1 does not).
+const THREE_ITEMS = ITEMS.filter((item) => [1, 5, 10].includes(item.slot)).map((item) =>
+  item.slot === 1 ? item : { ...item, myReaction: null }
+);
+
 // Nobody has reacted yet: no artwork may glow.
 const NO_REACTION_ITEMS = ITEMS.map((item) => ({
   ...item,
@@ -223,12 +230,7 @@ export const MOCK_VARIANTS = [
   {
     key: 'three',
     label: '3 artworks',
-    // Spread over three walls (north, east, west) to check that each artwork hangs on its own slot.
-    // Slots 5 and 10 are tied at 10 reactions each, so at first no artwork glows.
-    exhibition: {
-      ...mockExhibition,
-      items: ITEMS.filter((item) => [1, 5, 10].includes(item.slot)),
-    },
+    exhibition: { ...mockExhibition, items: THREE_ITEMS },
   },
   { key: 'empty', label: 'Empty exhibition', exhibition: { ...mockExhibition, items: [] } },
   { key: 'longTitle', label: 'Long title', exhibition: { ...mockExhibition, title: LONG_TITLE } },

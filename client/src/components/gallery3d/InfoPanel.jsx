@@ -4,7 +4,8 @@ import ReactionButtons from './ReactionButtons.jsx';
 import { getArtistLine, getMetUrl } from './utils/artworkInfo.js';
 
 // item: one entry of exhibition.items ({ slot, wallText, artwork, reactions, myReaction }).
-// mostReacted: this artwork has the most reactions in the exhibition; the reaction props go to ReactionButtons.
+// mostReacted: this artwork has the most reactions in the exhibition; the reaction props (and reducedMotion)
+// go to ReactionButtons.
 export default function InfoPanel({
   item,
   index,
@@ -13,6 +14,8 @@ export default function InfoPanel({
   mostReacted,
   reactionPending,
   reactionFailed,
+  liveIncrease,
+  reducedMotion,
   onReact,
   onPrevious,
   onNext,
@@ -65,10 +68,13 @@ export default function InfoPanel({
         )}
 
         <ReactionButtons
+          key={artwork.itemKey ?? item.slot}
           reactions={item.reactions}
           myReaction={item.myReaction}
           pending={reactionPending}
           failed={reactionFailed}
+          liveIncrease={liveIncrease}
+          reducedMotion={reducedMotion}
           onReact={onReact}
         />
 

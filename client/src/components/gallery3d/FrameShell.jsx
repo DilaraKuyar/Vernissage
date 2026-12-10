@@ -1,5 +1,5 @@
 // Everything around an artwork's picture on its wall slot: dark wood frame, white mat, wall label, hover glow
-// and the most-reacted halo.
+// and the most-reacted highlight (halo, gold leaf, sparkles).
 import { useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { MathUtils, MeshStandardMaterial } from 'three';
@@ -50,13 +50,16 @@ function FrameBars({ innerWidth, innerHeight, material }) {
 
 // width/height: size of the picture area in meters; children draw the picture as a width x height surface
 // centered at the origin (they are placed on the mat's front face).
-// highlighted: hovered or aimed at (warm glow on the wood); featured: most-reacted artwork (brass halo on the wall).
+// highlighted: hovered or aimed at (warm glow on the wood); featured: most-reacted artwork (FrameGlow);
+// reducedMotion and isNarrow tune that highlight (no motion, fewer sparkles).
 export default function FrameShell({
   artwork,
   slot,
   theme,
   highlighted,
   featured,
+  reducedMotion,
+  isNarrow,
   width,
   height,
   children,
@@ -107,7 +110,17 @@ export default function FrameShell({
       rotation={[0, slot.rotationY, 0]}
       userData={{ slot: slot.slot }}
     >
-      <FrameGlow width={outerWidth} height={outerHeight} z={-WALL_GAP + 0.004} active={featured} />
+      <FrameGlow
+        outerWidth={outerWidth}
+        outerHeight={outerHeight}
+        innerWidth={matWidth}
+        innerHeight={matHeight}
+        wallZ={-WALL_GAP + 0.004}
+        frontZ={frontZ}
+        active={featured}
+        reducedMotion={reducedMotion}
+        compact={isNarrow}
+      />
       <FrameBars innerWidth={matWidth} innerHeight={matHeight} material={frameMaterial} />
       {/* Backing board fills the frame so the wall does not show through. */}
       <mesh position={[0, 0, (matZ - WALL_GAP) / 2]}>

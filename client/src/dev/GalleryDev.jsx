@@ -1,6 +1,7 @@
 // Dev-only entry for /gallery-dev.html: renders GalleryScene and ListView with mock exhibitions until the
-// backend is ready, plus a toolbar to pick a sample (edge cases), switch the room theme and the 3D / list view
-// and make reactions fail. Reactions and refreshes go to an in-memory fake backend. Not in the production build.
+// backend is ready, plus a toolbar to pick a sample (edge cases), switch the room theme and the 3D / list view,
+// make reactions fail and simulate other visitors, and a line with every artwork's reaction total.
+// Reactions and refreshes go to an in-memory fake backend. Not in the production build.
 import { StrictMode, useCallback, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './dev.css';
@@ -9,6 +10,9 @@ import ListView from '../components/exhibitions/ListView.jsx';
 import ThemeSwitcher from './ThemeSwitcher.jsx';
 import { MOCK_VARIANTS } from './mockExhibition.js';
 import { createFakeBackend } from './fakeBackend.js';
+import ReactionStats from './ReactionStats.jsx';
+
+const REFRESH_FOCUS_CHANCE = 0.6; // share of fake refreshes whose visitor reacts to the artwork that is open
 
 const VIEWS = [
   { key: '3d', label: '3D' },
@@ -69,6 +73,19 @@ function FailToggle({ checked, onChange }) {
   );
 }
 
+function SimulateVisitorButton({ onClick, hasFocus }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={hasFocus ? 'React to the open artwork' : 'No artwork open: reacts to a random one'}
+      className="border border-cream-dark bg-cream px-3 py-1.5 text-xs text-ink hover:bg-cream-dark"
+    >
+      Simulate visitor
+    </button>
+  );
+}
+
 function GalleryDev() {
   const canRender3D = useCanRender3D();
   const [variantKey, setVariantKey] = useState(MOCK_VARIANTS[0].key);
@@ -77,6 +94,8 @@ function GalleryDev() {
   const [data, setData] = useState(() => backend.snapshot());
   const [roomTheme, setRoomTheme] = useState(MOCK_VARIANTS[0].exhibition.roomTheme);
   const [failReactions, setFailReactions] = useState(false);
+  const [focusedKey, setFocusedKey] = useState(null); // the artwork whose info panel is open (onFocusChange)
+  const [revision, setRevision] = useState(0); // bumped whenever the fake backend changes (for the stats line)
   const [chosenView, setChosenView] = useState(null); // null = follow useCanRender3D, like the real page will
   const view = chosenView ?? (canRender3D ? '3d' : 'list');
 
@@ -86,6 +105,7 @@ function GalleryDev() {
     setVariantKey(key);
     setBackend(next);
     setData(next.snapshot());
+    setFocusedKey(null);
   };
 
   // The theme picker overrides the sample's roomTheme, as if the curator had picked another theme.
@@ -93,13 +113,31 @@ function GalleryDev() {
 
   // What ExhibitionPage will pass: onReact saves one click, onRefresh refetches the exhibition.
   const handleReact = useCallback(
-    (itemKey, type) => backend.react(itemKey, type, { fail: failReactions }),
+    async (itemKey, type) => {
+      try {
+        return await backend.react(itemKey, type, { fail: failReactions });
+      } finally {
+        setRevision((value) => value + 1);
+      }
+    },
     [backend, failReactions]
   );
   const handleRefresh = useCallback(() => {
-    backend.addVisitorReaction(); // pretend someone on another device reacted in the meantime
+    // Pretend someone on another device reacted in the meantime, most often to the artwork that is open.
+    backend.addVisitorReaction({ itemKey: focusedKey, chance: REFRESH_FOCUS_CHANCE });
     setData(backend.snapshot());
-  }, [backend]);
+    setRevision((value) => value + 1);
+  }, [backend, focusedKey]);
+
+  // "Simulate visitor": a reaction to the open artwork arrives right away, as if a refresh just ran.
+  const simulateVisitor = () => {
+    backend.addVisitorReaction({ itemKey: focusedKey });
+    setData(backend.snapshot());
+    setRevision((value) => value + 1);
+  };
+
+  // What the fake server holds right now; the room shows the same after its next refresh.
+  const serverItems = useMemo(() => backend.snapshot().items, [backend, revision]);
 
   return (
     <div className="flex h-full flex-col">
@@ -110,10 +148,14 @@ function GalleryDev() {
           <SamplePicker value={variantKey} onChange={pickVariant} />
           {/* Theme and reactions only exist in the 3D room, so these are hidden in the list view. */}
           {view === '3d' && <FailToggle checked={failReactions} onChange={setFailReactions} />}
+          {view === '3d' && (
+            <SimulateVisitorButton onClick={simulateVisitor} hasFocus={focusedKey !== null} />
+          )}
           {view === '3d' && <ThemeSwitcher value={roomTheme} onChange={setRoomTheme} />}
           <ViewToggle value={view} onChange={setChosenView} />
         </div>
       </header>
+      {view === '3d' && <ReactionStats items={serverItems} />}
 
       <main className="relative min-h-0 flex-1">
         {view === '3d' ? (
@@ -124,6 +166,7 @@ function GalleryDev() {
             onExit={() => setChosenView('list')}
             onReact={handleReact}
             onRefresh={handleRefresh}
+            onFocusChange={setFocusedKey}
           />
         ) : (
           <div className="h-full overflow-y-auto px-4 py-6 sm:px-8">
