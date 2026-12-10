@@ -14,7 +14,7 @@
  *   - each artwork hangs on item.slot (config/roomLayout.js); the info panel shows item.wallText
  *   - room colors follow exhibition.roomTheme ('white' | 'dark' | 'warm'); the visitor cannot change them
  *   - the south wall shows exhibition.title and the curator's username
- * - onExit (optional): called by the "Odadan çık" button, e.g. to switch the page to ListView or close the
+ * - onExit (optional): called by the "Exit room" button, e.g. to switch the page to ListView or close the
  *   editor's 3D preview modal. Without it the button is hidden.
  *
  * Notes
@@ -206,16 +206,16 @@ export default function GalleryScene({ exhibition, onExit }) {
               onClick={onExit}
               className="border border-cream-dark bg-cream/95 px-4 py-2 text-xs tracking-wide text-ink shadow-md backdrop-blur transition hover:bg-cream-dark"
             >
-              Odadan çık
+              Exit room
             </button>
           )}
         </div>
       )}
 
       {!hasArtworks && (
-        <div className="pointer-events-none absolute inset-x-0 top-1/3 z-20 flex justify-center px-6">
+        <div className="pointer-events-none absolute inset-x-0 top-1/2 z-20 flex -translate-y-1/2 justify-center px-6">
           <p className="border border-cream-dark bg-cream/95 px-5 py-3 text-sm text-ink-soft shadow-md">
-            Bu sergide henüz eser yok.
+            This exhibition has no artworks yet.
           </p>
         </div>
       )}

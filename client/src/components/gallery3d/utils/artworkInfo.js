@@ -16,10 +16,10 @@ export function resolveImageUrl(url) {
   return new URL(url, apiUrl).toString();
 }
 
-// Text shown under the title: the painter, or "<username> · fotoğraftan üretildi" for a user's photo artwork.
+// Text shown under the title: the painter, or "<username> · made from a photo" for a user's photo artwork.
 export function getArtistLine(artwork) {
-  if (isUserArtwork(artwork)) return `${artwork.artist} · fotoğraftan üretildi`;
-  return artwork?.artist || 'Bilinmeyen sanatçı';
+  if (isUserArtwork(artwork)) return `${artwork.artist} · made from a photo`;
+  return artwork?.artist || 'Unknown artist';
 }
 
 // Link to the artwork's page on metmuseum.org; null for user artworks (they have no Met page).

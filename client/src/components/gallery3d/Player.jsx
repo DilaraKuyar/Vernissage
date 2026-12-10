@@ -130,7 +130,7 @@ export default function Player({ active, pointerLockEnabled, controlsRef, onLock
   });
 
   if (!pointerLockEnabled) return null;
-  // The selector matches nothing on purpose: locking happens only through the "Gezmeye başla" button.
+  // The selector matches nothing on purpose: locking happens only through the "Start walking" button.
   return (
     <PointerLockControls
       ref={controlsRef}

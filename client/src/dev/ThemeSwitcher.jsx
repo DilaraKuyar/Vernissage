@@ -7,7 +7,7 @@ export default function ThemeSwitcher({ value, onChange }) {
     <div
       className="flex items-center gap-1 border border-cream-dark bg-cream p-1"
       role="radiogroup"
-      aria-label="Oda teması"
+      aria-label="Room theme"
     >
       {THEME_KEYS.map((key) => {
         const selected = key === value;

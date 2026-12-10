@@ -8,25 +8,25 @@ export default function InfoPanel({ item, index, total, touring, onPrevious, onN
   const { artwork, wallText } = item;
   const metUrl = getMetUrl(artwork);
   const details = [
-    ['Sanatçı', getArtistLine(artwork)],
-    ['Tarih', artwork.date],
-    ['Bölüm', artwork.department],
+    ['Artist', getArtistLine(artwork)],
+    ['Date', artwork.date],
+    ['Department', artwork.department],
   ].filter(([, value]) => value);
 
   return (
     <aside className="absolute inset-x-0 bottom-0 z-30 flex max-h-[50vh] flex-col border-t border-cream-dark bg-cream/97 shadow-2xl backdrop-blur sm:inset-x-auto sm:top-20 sm:right-4 sm:bottom-4 sm:max-h-none sm:w-[380px] sm:border">
       <div className="flex-1 overflow-y-auto px-6 pt-6 pb-4">
         <p className="text-[11px] tracking-[0.3em] text-ink-soft uppercase">
-          Eser {index + 1} / {total}
-          {touring && ' · Rehberli tur'}
+          Artwork {index + 1} / {total}
+          {touring && ' · Guided tour'}
         </p>
         <h2 className="mt-3 font-serif text-2xl leading-snug text-ink">
-          {artwork.title || 'İsimsiz'}
+          {artwork.title || 'Untitled'}
         </h2>
 
         <dl className="mt-5 space-y-2 text-sm">
           {details.map(([label, value]) => (
-            <div key={label} className="grid grid-cols-[72px_1fr] gap-2">
+            <div key={label} className="grid grid-cols-[88px_1fr] gap-2">
               <dt className="text-ink-soft">{label}</dt>
               <dd className="text-ink">{value}</dd>
             </div>
@@ -44,14 +44,14 @@ export default function InfoPanel({ item, index, total, touring, onPrevious, onN
 
         {metUrl && (
           <div className="mt-5 text-xs text-ink-soft">
-            <p>Kaynak: The Metropolitan Museum of Art, CC0</p>
+            <p>Source: The Metropolitan Museum of Art, CC0</p>
             <a
               href={metUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="mt-2 inline-block border-b border-ink text-sm text-ink hover:border-brass hover:text-brass"
             >
-              Met'te gör ↗
+              View on The Met ↗
             </a>
           </div>
         )}
@@ -63,21 +63,21 @@ export default function InfoPanel({ item, index, total, touring, onPrevious, onN
           onClick={onPrevious}
           className="border border-cream-dark px-3 py-2 text-xs text-ink hover:bg-cream-dark"
         >
-          ← Önceki
+          ← Previous
         </button>
         <button
           type="button"
           onClick={onNext}
           className="border border-cream-dark px-3 py-2 text-xs text-ink hover:bg-cream-dark"
         >
-          Sonraki →
+          Next →
         </button>
         <button
           type="button"
           onClick={onClose}
           className="ml-auto bg-ink px-4 py-2 text-xs text-cream hover:bg-ink/85"
         >
-          Kapat
+          Close
         </button>
       </div>
     </aside>

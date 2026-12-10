@@ -10,7 +10,7 @@ function ArtworkImage({ artwork }) {
   if (failed) {
     return (
       <div className="flex aspect-[4/3] items-center justify-center overflow-hidden bg-cream-dark text-xs text-ink-soft">
-        Görsel yüklenemedi
+        Image could not be loaded
       </div>
     );
   }
@@ -19,7 +19,7 @@ function ArtworkImage({ artwork }) {
     <div className="relative aspect-[4/3] overflow-hidden bg-cream-dark">
       <img
         src={resolveImageUrl(artwork.imageUrl)}
-        alt={artwork.title || 'İsimsiz eser'}
+        alt={artwork.title || 'Untitled artwork'}
         loading="lazy"
         onError={() => setFailed(true)}
         className="absolute inset-0 h-full w-full object-contain p-3"
@@ -28,27 +28,29 @@ function ArtworkImage({ artwork }) {
   );
 }
 
-// exhibition: same shape as GalleryScene's prop (GET /api/exhibitions/:id); onOpen3D: optional "3D'de aç" action.
+// exhibition: same shape as GalleryScene's prop (GET /api/exhibitions/:id); onOpen3D: optional "Open in 3D" action.
 export default function ListView({ exhibition, onOpen3D }) {
   const items = getOrderedItems(exhibition?.items);
 
   return (
     <section className="w-full">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs tracking-[0.3em] text-ink-soft uppercase">{items.length} eser</p>
+        <p className="text-xs tracking-[0.3em] text-ink-soft uppercase">
+          {items.length} {items.length === 1 ? 'artwork' : 'artworks'}
+        </p>
         {onOpen3D && (
           <button
             type="button"
             onClick={onOpen3D}
             className="bg-ink px-5 py-2.5 text-sm tracking-wide text-cream transition hover:bg-ink/85"
           >
-            3D'de aç
+            Open in 3D
           </button>
         )}
       </div>
 
       {items.length === 0 ? (
-        <p className="mt-6 text-sm text-ink-soft">Bu sergide henüz eser yok.</p>
+        <p className="mt-6 text-sm text-ink-soft">This exhibition has no artworks yet.</p>
       ) : (
         <ol className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
           {items.map((item, index) => (
@@ -59,10 +61,10 @@ export default function ListView({ exhibition, onOpen3D }) {
               <ArtworkImage artwork={item.artwork} />
               <div className="flex flex-1 flex-col p-5">
                 <p className="text-[11px] tracking-[0.3em] text-ink-soft uppercase">
-                  Eser {index + 1}
+                  Artwork {index + 1}
                 </p>
                 <h3 className="mt-2 font-serif text-xl leading-snug text-ink">
-                  {item.artwork.title || 'İsimsiz'}
+                  {item.artwork.title || 'Untitled'}
                 </h3>
                 <p className="mt-1 text-sm text-ink-soft">
                   {getArtistLine(item.artwork)}

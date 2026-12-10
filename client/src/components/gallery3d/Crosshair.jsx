@@ -13,7 +13,7 @@ export default function Crosshair({ onArtwork }) {
           className="absolute top-7 left-1/2 -translate-x-1/2 text-[11px] whitespace-nowrap text-white"
           style={{ textShadow: '0 1px 2px rgba(0,0,0,0.7)' }}
         >
-          Tık / E: yaklaş
+          Click / E: view
         </p>
       )}
     </div>

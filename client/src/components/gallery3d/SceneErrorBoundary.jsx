@@ -20,10 +20,10 @@ export default class SceneErrorBoundary extends Component {
     return (
       <div className="absolute inset-0 z-50 flex items-center justify-center bg-cream p-6">
         <div className="max-w-sm border border-cream-dark bg-cream p-8 text-center shadow-xl">
-          <h2 className="font-serif text-2xl text-ink">3D oda açılamadı</h2>
+          <h2 className="font-serif text-2xl text-ink">The 3D room could not open</h2>
           <p className="mt-3 text-sm leading-relaxed text-ink-soft">
-            Tarayıcın ya da cihazın 3D görünümü desteklemiyor olabilir. Sergiyi liste görünümünde
-            gezebilirsin.
+            Your browser or device may not support 3D graphics. You can still visit the exhibition
+            in the list view.
           </p>
           {onExit && (
             <button
@@ -31,7 +31,7 @@ export default class SceneErrorBoundary extends Component {
               onClick={onExit}
               className="mt-6 bg-ink px-6 py-2.5 text-sm tracking-wide text-cream transition hover:bg-ink/85"
             >
-              Liste görünümüne dön
+              Back to list view
             </button>
           )}
         </div>

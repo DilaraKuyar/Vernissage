@@ -16,11 +16,11 @@ export default function LoadingScreen({ title, curatorName, enabled }) {
       aria-hidden={!visible}
     >
       <div className="flex w-full max-w-xs flex-col items-center text-center">
-        <p className="text-[11px] tracking-[0.35em] text-ink-soft uppercase">Sanal Galeri</p>
+        <p className="text-[11px] tracking-[0.35em] text-ink-soft uppercase">Virtual Gallery</p>
         <div className="my-5 h-px w-16 bg-brass" />
-        <h1 className="font-serif text-3xl text-ink sm:text-4xl">{title}</h1>
+        <h1 className="font-serif text-3xl break-words text-ink sm:text-4xl">{title}</h1>
         {curatorName && (
-          <p className="mt-2 font-serif text-lg text-ink-soft italic">Küratör: {curatorName}</p>
+          <p className="mt-2 font-serif text-lg text-ink-soft italic">Curated by {curatorName}</p>
         )}
 
         <div className="mt-10 h-px w-full overflow-hidden bg-cream-dark">
@@ -29,7 +29,7 @@ export default function LoadingScreen({ title, curatorName, enabled }) {
             style={{ width: `${percent}%` }}
           />
         </div>
-        <p className="mt-3 text-xs tracking-wide text-ink-soft">Eserler asılıyor · %{percent}</p>
+        <p className="mt-3 text-xs tracking-wide text-ink-soft">Hanging artworks · {percent}%</p>
       </div>
     </div>
   );

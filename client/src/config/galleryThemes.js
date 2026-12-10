@@ -1,7 +1,7 @@
 // Color and light presets for the three room themes (white, dark, warm); keys match Exhibition.roomTheme.
 export const THEMES = {
   white: {
-    label: 'Beyaz',
+    label: 'White',
     swatch: '#f3efe7',
     background: '#e9e4da',
     wall: '#f1ece2',
@@ -27,7 +27,7 @@ export const THEMES = {
     labelText: '#2a221c',
   },
   dark: {
-    label: 'Koyu',
+    label: 'Dark',
     swatch: '#2b2a2e',
     background: '#111013',
     wall: '#2c2b30',
@@ -53,7 +53,7 @@ export const THEMES = {
     labelText: '#ece6da',
   },
   warm: {
-    label: 'Sıcak',
+    label: 'Warm',
     swatch: '#e6d2b5',
     background: '#d9c4a5',
     wall: '#e8d6bc',

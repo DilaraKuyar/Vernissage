@@ -31,7 +31,7 @@ export default function ArtworkLabel({ title, artistLine, position, theme }) {
           anchorX="left"
           anchorY="top"
         >
-          {shorten(title || 'İsimsiz', MAX_TITLE_CHARS)}
+          {shorten(title || 'Untitled', MAX_TITLE_CHARS)}
         </Text>
         <Text
           font={LABEL_FONT_URL}
