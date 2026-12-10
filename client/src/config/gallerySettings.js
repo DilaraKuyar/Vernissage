@@ -22,7 +22,8 @@ export const TOUR_STOP_SECONDS = 6; // seconds spent at each artwork
 export const RETURN_HOME_DURATION = 2; // seconds for the glide back to the start position when the tour ends
 export const INFO_PANEL_INSET_PX = 396; // side panel width + margin; the focused artwork is centered in the remaining space
 export const INFO_PANEL_SIDE_MIN_WIDTH = 640; // below this the panel is a bottom sheet (Tailwind sm)
-export const INFO_SHEET_FRACTION = 0.5; // bottom sheet height as a share of the screen (matches max-h-[50vh])
+export const INFO_SHEET_FRACTION = 0.5; // guess for the bottom sheet's share of the room until it is measured
+export const SHEET_FRAME_GAP_PX = 10; // phones: gap kept between the framed artwork and the sheet / top buttons
 export const CLICK_MOVE_TOLERANCE = 6; // pixels a press may move and still count as a click/tap
 
 // --- Reactions (useReactions.js, useReactionRefresh.js) ---

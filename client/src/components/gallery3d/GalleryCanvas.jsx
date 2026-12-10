@@ -33,6 +33,7 @@ export default function GalleryCanvas({
   reducedMotion,
   mode,
   focusedSlot,
+  framing,
   isLocked,
   freeWalk,
   hoveredSlot,
@@ -93,7 +94,7 @@ export default function GalleryCanvas({
         onUnlock={onUnlock}
       />
       <DragLook enabled={mode === 'walk' && (isTouch || freeWalk)} allowMouse={freeWalk} />
-      <CameraRig focusedSlot={focusedSlot} returnHome={mode === 'tourEnd'} />
+      <CameraRig focusedSlot={focusedSlot} returnHome={mode === 'tourEnd'} framing={framing} />
       <FramePicker
         enabled={items.length > 0}
         isLocked={isLocked}
