@@ -29,6 +29,7 @@ import LoadingScreen from './LoadingScreen.jsx';
 import HelpCard from './HelpCard.jsx';
 import TourControls from './TourControls.jsx';
 import InfoPanel from './InfoPanel.jsx';
+import TourEndCard from './TourEndCard.jsx';
 import Crosshair from './Crosshair.jsx';
 import StartWalkButton from './StartWalkButton.jsx';
 import { useDeviceProfile } from './hooks/useDeviceProfile.js';
@@ -52,6 +53,7 @@ export default function GalleryScene({ exhibition, onExit }) {
   const [touring, setTouring] = useState(false);
   const [hoveredSlot, setHoveredSlot] = useState(null);
   const [helpOpen, setHelpOpen] = useState(true);
+  const [tourEnded, setTourEnded] = useState(false); // the tour played to its end: closing card is open
   const controlsRef = useRef(null);
   const {
     isLocked,
@@ -67,7 +69,8 @@ export default function GalleryScene({ exhibition, onExit }) {
   const freeWalk = lockUnavailable && !isTouch;
   const total = items.length;
   const focusedItem = focusedIndex === null ? null : (items[focusedIndex] ?? null);
-  const mode = focusedItem ? 'focus' : 'walk';
+  // 'tourEnd': the closing card is open and the camera glides home; walking and picking wait until it closes.
+  const mode = focusedItem ? 'focus' : tourEnded ? 'tourEnd' : 'walk';
   const focusedSlot = focusedItem ? SLOTS[focusedItem.slot] : null;
 
   // If the page passes a shorter exhibition (e.g. an artwork was removed), drop a focus that no longer exists.
@@ -114,18 +117,35 @@ export default function GalleryScene({ exhibition, onExit }) {
   const startTour = useCallback(() => {
     if (total === 0) return;
     exitPointerLock();
+    setTourEnded(false);
     setTouring(true);
     setFocusedIndex(0);
   }, [total, exitPointerLock]);
 
+  // The visitor stopped the tour (drag, Esc, "Stop tour"): stay on the current artwork, no closing card.
   const stopTour = useCallback(() => setTouring(false), []);
+
+  // The tour played past its last artwork: leave focus, glide back to the start and open the closing card.
+  const finishTour = useCallback(() => {
+    setTouring(false);
+    setFocusedIndex(null);
+    setTourEnded(true);
+  }, []);
+
+  const closeTourEnd = useCallback(() => setTourEnded(false), []);
+
+  // "Explore freely" is a real click, so on desktop we can go straight back to pointer-lock walking.
+  const exploreFreely = useCallback(() => {
+    setTourEnded(false);
+    if (!isTouch && !lockUnavailable) requestPointerLock();
+  }, [isTouch, lockUnavailable, requestPointerLock]);
 
   useGuidedTour({
     touring,
     focusedIndex,
     total,
     onAdvance: setFocusedIndex,
-    onFinish: stopTour,
+    onFinish: finishTour,
   });
   useFocusKeyboard({
     enabled: mode === 'focus',
@@ -232,6 +252,18 @@ export default function GalleryScene({ exhibition, onExit }) {
         onNext={showNext}
         onClose={closeAndWalk}
       />
+
+      {tourEnded && (
+        <TourEndCard
+          title={title}
+          curatorName={curatorName}
+          total={total}
+          onReplay={startTour}
+          onExplore={exploreFreely}
+          onExit={onExit}
+          onClose={closeTourEnd}
+        />
+      )}
 
       <LoadingScreen title={title} curatorName={curatorName} enabled={hasArtworks} />
     </div>

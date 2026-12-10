@@ -19,6 +19,7 @@ export const MAX_PITCH = 1.2; // radians, up/down look limit
 export const FOCUS_DISTANCE = 2.2; // meters in front of the artwork
 export const FOCUS_DURATION = 1.3; // seconds for the camera glide
 export const TOUR_STOP_SECONDS = 6; // seconds spent at each artwork
+export const RETURN_HOME_DURATION = 2; // seconds for the glide back to the start position when the tour ends
 export const INFO_PANEL_INSET_PX = 396; // side panel width + margin; the focused artwork is centered in the remaining space
 export const INFO_PANEL_SIDE_MIN_WIDTH = 640; // below this the panel is a bottom sheet (Tailwind sm)
 export const INFO_SHEET_FRACTION = 0.5; // bottom sheet height as a share of the screen (matches max-h-[50vh])

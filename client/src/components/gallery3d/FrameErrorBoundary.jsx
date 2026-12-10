@@ -1,4 +1,4 @@
-// Keeps the scene alive when one artwork image fails to load: that frame is simply skipped.
+// Keeps the scene alive when one artwork image fails to load: renders the fallback (a placeholder frame) instead.
 import { Component } from 'react';
 
 export default class FrameErrorBoundary extends Component {
@@ -13,6 +13,6 @@ export default class FrameErrorBoundary extends Component {
   }
 
   render() {
-    return this.state.failed ? null : this.props.children;
+    return this.state.failed ? (this.props.fallback ?? null) : this.props.children;
   }
 }

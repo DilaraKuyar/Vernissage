@@ -9,6 +9,7 @@ import Bench from './Bench.jsx';
 import ExhibitionTitle from './ExhibitionTitle.jsx';
 import Frame from './Frame.jsx';
 import FrameErrorBoundary from './FrameErrorBoundary.jsx';
+import MissingImageFrame from './MissingImageFrame.jsx';
 import Player from './Player.jsx';
 import DragLook from './DragLook.jsx';
 import CameraRig from './CameraRig.jsx';
@@ -60,16 +61,23 @@ export default function GalleryCanvas({
       </Suspense>
 
       <Suspense fallback={null}>
-        {items.map((item) => (
-          <FrameErrorBoundary key={item.artwork.itemKey ?? item.slot}>
-            <Frame
-              artwork={item.artwork}
-              slot={SLOTS[item.slot]}
-              theme={theme}
-              highlighted={hoveredSlot === item.slot}
-            />
-          </FrameErrorBoundary>
-        ))}
+        {items.map((item) => {
+          const frameProps = {
+            artwork: item.artwork,
+            slot: SLOTS[item.slot],
+            theme,
+            highlighted: hoveredSlot === item.slot,
+          };
+          // A broken image keeps its place on the wall as a placeholder frame.
+          return (
+            <FrameErrorBoundary
+              key={item.artwork.itemKey ?? item.slot}
+              fallback={<MissingImageFrame {...frameProps} />}
+            >
+              <Frame {...frameProps} />
+            </FrameErrorBoundary>
+          );
+        })}
       </Suspense>
 
       <Player
@@ -80,7 +88,7 @@ export default function GalleryCanvas({
         onUnlock={onUnlock}
       />
       <DragLook enabled={mode === 'walk' && (isTouch || freeWalk)} allowMouse={freeWalk} />
-      <CameraRig focusedSlot={focusedSlot} />
+      <CameraRig focusedSlot={focusedSlot} returnHome={mode === 'tourEnd'} />
       <FramePicker
         enabled={items.length > 0}
         isLocked={isLocked}
