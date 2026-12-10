@@ -35,6 +35,7 @@ export default function GalleryCanvas({
   isLocked,
   freeWalk,
   hoveredSlot,
+  mostReactedSlot,
   controlsRef,
   onLock,
   onUnlock,
@@ -67,6 +68,7 @@ export default function GalleryCanvas({
             slot: SLOTS[item.slot],
             theme,
             highlighted: hoveredSlot === item.slot,
+            featured: mostReactedSlot === item.slot,
           };
           // A broken image keeps its place on the wall as a placeholder frame.
           return (

@@ -25,6 +25,14 @@ export const INFO_PANEL_SIDE_MIN_WIDTH = 640; // below this the panel is a botto
 export const INFO_SHEET_FRACTION = 0.5; // bottom sheet height as a share of the screen (matches max-h-[50vh])
 export const CLICK_MOVE_TOLERANCE = 6; // pixels a press may move and still count as a click/tap
 
+// --- Reactions (useReactions.js, useReactionRefresh.js, FrameGlow.jsx) ---
+export const REACTION_REFRESH_MS = 5000; // how often counts are refreshed while the info panel is open
+export const REACTION_ERROR_MS = 4000; // how long "Couldn't save your reaction" stays visible
+export const FEATURED_GLOW_COLOR = '#d9a441'; // brass halo around the most-reacted artwork
+export const FEATURED_GLOW_OPACITY = 0.6;
+export const FEATURED_GLOW_SPREAD = 0.35; // meters the halo reaches beyond the frame
+export const FEATURED_GLOW_PULSE_SECONDS = 3.5; // one slow breath of the halo
+
 // --- Artwork framing (Frame.jsx) ---
 export const MAX_ART_WIDTH = 2.2;
 export const MAX_ART_HEIGHT = 1.8;

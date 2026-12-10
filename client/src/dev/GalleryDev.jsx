@@ -1,13 +1,14 @@
 // Dev-only entry for /gallery-dev.html: renders GalleryScene and ListView with mock exhibitions until the
-// backend is ready, plus a toolbar to pick a sample (edge cases), switch the room theme and the 3D / list view.
-// Not part of the production build.
-import { StrictMode, useMemo, useState } from 'react';
+// backend is ready, plus a toolbar to pick a sample (edge cases), switch the room theme and the 3D / list view
+// and make reactions fail. Reactions and refreshes go to an in-memory fake backend. Not in the production build.
+import { StrictMode, useCallback, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './dev.css';
 import { GalleryScene, useCanRender3D } from '../components/gallery3d/index.js';
 import ListView from '../components/exhibitions/ListView.jsx';
 import ThemeSwitcher from './ThemeSwitcher.jsx';
 import { MOCK_VARIANTS } from './mockExhibition.js';
+import { createFakeBackend } from './fakeBackend.js';
 
 const VIEWS = [
   { key: '3d', label: '3D' },
@@ -54,16 +55,51 @@ function SamplePicker({ value, onChange }) {
   );
 }
 
+function FailToggle({ checked, onChange }) {
+  return (
+    <label className="flex items-center gap-1.5 text-xs text-ink-soft">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        className="accent-ink"
+      />
+      Fail reactions
+    </label>
+  );
+}
+
 function GalleryDev() {
   const canRender3D = useCanRender3D();
   const [variantKey, setVariantKey] = useState(MOCK_VARIANTS[0].key);
+  // The fake backend owns the sample's data; the page only shows its latest snapshot, like a real fetch.
+  const [backend, setBackend] = useState(() => createFakeBackend(MOCK_VARIANTS[0].exhibition));
+  const [data, setData] = useState(() => backend.snapshot());
   const [roomTheme, setRoomTheme] = useState(MOCK_VARIANTS[0].exhibition.roomTheme);
+  const [failReactions, setFailReactions] = useState(false);
   const [chosenView, setChosenView] = useState(null); // null = follow useCanRender3D, like the real page will
   const view = chosenView ?? (canRender3D ? '3d' : 'list');
 
-  const variant = MOCK_VARIANTS.find((item) => item.key === variantKey) ?? MOCK_VARIANTS[0];
+  const pickVariant = (key) => {
+    const variant = MOCK_VARIANTS.find((item) => item.key === key) ?? MOCK_VARIANTS[0];
+    const next = createFakeBackend(variant.exhibition);
+    setVariantKey(key);
+    setBackend(next);
+    setData(next.snapshot());
+  };
+
   // The theme picker overrides the sample's roomTheme, as if the curator had picked another theme.
-  const exhibition = useMemo(() => ({ ...variant.exhibition, roomTheme }), [variant, roomTheme]);
+  const exhibition = useMemo(() => ({ ...data, roomTheme }), [data, roomTheme]);
+
+  // What ExhibitionPage will pass: onReact saves one click, onRefresh refetches the exhibition.
+  const handleReact = useCallback(
+    (itemKey, type) => backend.react(itemKey, type, { fail: failReactions }),
+    [backend, failReactions]
+  );
+  const handleRefresh = useCallback(() => {
+    backend.addVisitorReaction(); // pretend someone on another device reacted in the meantime
+    setData(backend.snapshot());
+  }, [backend]);
 
   return (
     <div className="flex h-full flex-col">
@@ -71,8 +107,9 @@ function GalleryDev() {
         <p className="font-serif text-lg text-ink">3D room · dev</p>
         <span className="text-xs text-ink-soft">useCanRender3D: {String(canRender3D)}</span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <SamplePicker value={variantKey} onChange={setVariantKey} />
-          {/* The theme only changes the 3D room, so the picker is hidden in the list view. */}
+          <SamplePicker value={variantKey} onChange={pickVariant} />
+          {/* Theme and reactions only exist in the 3D room, so these are hidden in the list view. */}
+          {view === '3d' && <FailToggle checked={failReactions} onChange={setFailReactions} />}
           {view === '3d' && <ThemeSwitcher value={roomTheme} onChange={setRoomTheme} />}
           <ViewToggle value={view} onChange={setChosenView} />
         </div>
@@ -85,6 +122,8 @@ function GalleryDev() {
             key={variantKey}
             exhibition={exhibition}
             onExit={() => setChosenView('list')}
+            onReact={handleReact}
+            onRefresh={handleRefresh}
           />
         ) : (
           <div className="h-full overflow-y-auto px-4 py-6 sm:px-8">

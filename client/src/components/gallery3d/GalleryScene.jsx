@@ -3,7 +3,12 @@
  * Usage (e.g. in pages/ExhibitionPage.jsx):
  *   import { GalleryScene } from '../components/gallery3d/index.js';
  *   <div className="h-[70vh]">
- *     <GalleryScene exhibition={exhibition} onExit={() => setView('list')} />
+ *     <GalleryScene
+ *       exhibition={exhibition}
+ *       onExit={() => setView('list')}
+ *       onReact={(itemKey, type) => reactToItem(exhibition._id, itemKey, type)}
+ *       onRefresh={reloadExhibition}
+ *     />
  *   </div>
  *
  * Props
@@ -14,8 +19,19 @@
  *   - each artwork hangs on item.slot (config/roomLayout.js); the info panel shows item.wallText
  *   - room colors follow exhibition.roomTheme ('white' | 'dark' | 'warm'); the visitor cannot change them
  *   - the south wall shows exhibition.title and the curator's username
+ *   - item.reactions ({ moving, surprising, thoughtful }) and item.myReaction (one of those types or null)
+ *     feed the info panel's reaction buttons; the artwork with the most reactions gets a brass glow
+ *     (none when every total is 0 or the top is shared)
  * - onExit (optional): called by the "Exit room" button, e.g. to switch the page to ListView or close the
  *   editor's 3D preview modal. Without it the button is hidden.
+ * - onReact (optional): (itemKey, type) => Promise<{ counts: { moving, surprising, thoughtful }, myReaction }>,
+ *   type is 'moving' | 'surprising' | 'thoughtful'. The page sends POST /api/exhibitions/:id/items/:itemKey/reactions
+ *   (with visitorId for guests) and resolves with the response body; the same type again removes the
+ *   reaction, another type replaces it. The panel updates at once and rolls back with a short message if the
+ *   promise rejects. Without onReact the counts are shown but the buttons are inactive.
+ * - onRefresh (optional): () => void | Promise. The page refetches GET /api/exhibitions/:id and passes the new
+ *   exhibition in. Called every REACTION_REFRESH_MS (config/gallerySettings.js) while the info panel is open
+ *   and the browser tab is visible, so reactions from other devices show up. Without it nothing is refreshed.
  *
  * Notes
  * - Fills its parent (h-full w-full): give the parent a height.
@@ -36,14 +52,20 @@ import { useDeviceProfile } from './hooks/useDeviceProfile.js';
 import { usePointerLock } from './hooks/usePointerLock.js';
 import { useGuidedTour } from './hooks/useGuidedTour.js';
 import { useFocusKeyboard } from './hooks/useFocusKeyboard.js';
+import { useReactions } from './hooks/useReactions.js';
+import { useReactionRefresh } from './hooks/useReactionRefresh.js';
 import { getOrderedItems } from './utils/exhibitionItems.js';
+import { getMostReactedSlot } from './utils/reactions.js';
 import { SLOTS } from '../../config/roomLayout.js';
 import { DEFAULT_THEME, THEMES } from '../../config/galleryThemes.js';
 import { CLICK_MOVE_TOLERANCE } from '../../config/gallerySettings.js';
 
-export default function GalleryScene({ exhibition, onExit }) {
+export default function GalleryScene({ exhibition, onExit, onReact, onRefresh }) {
   // Artworks in slot order; "index" below always means a position in this list (used by previous/next and the tour).
-  const items = useMemo(() => getOrderedItems(exhibition?.items), [exhibition?.items]);
+  const orderedItems = useMemo(() => getOrderedItems(exhibition?.items), [exhibition?.items]);
+  // Same list with the reaction counts to show (this visitor's unsaved clicks included).
+  const { items, react, isPending, failedKey } = useReactions(orderedItems, onReact);
+  const mostReactedSlot = useMemo(() => getMostReactedSlot(items), [items]);
   const theme = THEMES[exhibition?.roomTheme] ?? THEMES[DEFAULT_THEME];
   const title = exhibition?.title ?? '';
   const curatorName = exhibition?.owner?.username;
@@ -147,6 +169,10 @@ export default function GalleryScene({ exhibition, onExit }) {
     onAdvance: setFocusedIndex,
     onFinish: finishTour,
   });
+  // Reactions: the panel's buttons act on the focused artwork; counts refresh while the panel is open.
+  const reactToFocused = useCallback((type) => react(focusedItem, type), [react, focusedItem]);
+  useReactionRefresh({ enabled: focusedItem !== null, onRefresh });
+
   useFocusKeyboard({
     enabled: mode === 'focus',
     touring,
@@ -197,6 +223,7 @@ export default function GalleryScene({ exhibition, onExit }) {
             isLocked={isLocked}
             freeWalk={freeWalk}
             hoveredSlot={hoveredSlot}
+            mostReactedSlot={mostReactedSlot}
             controlsRef={controlsRef}
             onLock={handleLock}
             onUnlock={handleUnlock}
@@ -248,6 +275,10 @@ export default function GalleryScene({ exhibition, onExit }) {
         index={focusedIndex ?? 0}
         total={total}
         touring={touring}
+        mostReacted={focusedItem !== null && focusedItem.slot === mostReactedSlot}
+        reactionPending={focusedItem !== null && isPending(focusedItem.artwork.itemKey)}
+        reactionFailed={focusedItem !== null && focusedItem.artwork.itemKey === failedKey}
+        onReact={onReact ? reactToFocused : undefined}
         onPrevious={showPrevious}
         onNext={showNext}
         onClose={closeAndWalk}

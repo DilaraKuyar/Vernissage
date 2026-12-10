@@ -1,9 +1,23 @@
 // Panel for the focused artwork (side panel on wide screens, bottom sheet on phones): details, the curator's
-// wall text, Met source link, previous/next and close.
+// wall text, reaction buttons, Met source link, previous/next and close.
+import ReactionButtons from './ReactionButtons.jsx';
 import { getArtistLine, getMetUrl } from './utils/artworkInfo.js';
 
-// item: one entry of exhibition.items ({ slot, wallText, artwork }).
-export default function InfoPanel({ item, index, total, touring, onPrevious, onNext, onClose }) {
+// item: one entry of exhibition.items ({ slot, wallText, artwork, reactions, myReaction }).
+// mostReacted: this artwork has the most reactions in the exhibition; the reaction props go to ReactionButtons.
+export default function InfoPanel({
+  item,
+  index,
+  total,
+  touring,
+  mostReacted,
+  reactionPending,
+  reactionFailed,
+  onReact,
+  onPrevious,
+  onNext,
+  onClose,
+}) {
   if (!item) return null;
   const { artwork, wallText } = item;
   const metUrl = getMetUrl(artwork);
@@ -20,6 +34,14 @@ export default function InfoPanel({ item, index, total, touring, onPrevious, onN
           Artwork {index + 1} / {total}
           {touring && ' · Guided tour'}
         </p>
+        {mostReacted && (
+          <p className="mt-3 inline-flex items-center gap-1.5 border border-brass/60 bg-brass/10 px-2 py-1 text-[11px] tracking-wide text-ink">
+            <span aria-hidden="true" className="text-brass">
+              ✦
+            </span>
+            Most reacted in this exhibition
+          </p>
+        )}
         <h2 className="mt-3 font-serif text-2xl leading-snug text-ink">
           {artwork.title || 'Untitled'}
         </h2>
@@ -41,6 +63,14 @@ export default function InfoPanel({ item, index, total, touring, onPrevious, onN
             </p>
           </>
         )}
+
+        <ReactionButtons
+          reactions={item.reactions}
+          myReaction={item.myReaction}
+          pending={reactionPending}
+          failed={reactionFailed}
+          onReact={onReact}
+        />
 
         {metUrl && (
           <div className="mt-5 text-xs text-ink-soft">
