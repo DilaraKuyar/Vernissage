@@ -92,7 +92,7 @@ Configure `server/.env`:
 | Variable | Example / Notes |
 | --- | --- |
 | `MONGODB_URI` | `mongodb+srv://<user>:<password>@cluster.mongodb.net/vernissage` |
-| `JWT_SECRET` | 64-character random secret string |
+| `JWT_SECRET` | Random secret, at least 32 characters (required; the server won't start without it). Generate: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
 | `JWT_EXPIRES_IN` | `7d` |
 | `CLIENT_ORIGIN` | `http://localhost:5173` _(no trailing slash)_ |
 | `PORT` | `5000` |
@@ -129,7 +129,7 @@ npm run dev
 
 ### 4. Seed demo data
 
-Populate MongoDB with sample published exhibitions and an admin user:
+Populate MongoDB with sample published exhibitions and an admin user. First set `SEED_ADMIN_PASSWORD` and `SEED_CURATOR_PASSWORD` in `server/.env` to passwords of your own (there are no defaults; the script stops without them):
 
 ```bash
 cd server

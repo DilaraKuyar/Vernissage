@@ -1,1 +1,567 @@
-//.
+// PhotoStudio: a modal that turns the user's photo into an oil painting in the style of a Met painting.
+// Everything happens in the browser, in a Web Worker (color transfer + Kuwahara filter + canvas grain).
+// Only the finished JPEG is sent to the server.
+//
+// How to use it (D's editor or ArtworkPage):
+//   <PhotoStudio open={open} onClose={() => setOpen(false)} onSave={(artwork) => ...} />
+// Props:
+//   open          - is the modal open
+//   onClose()     - called when the user closes it
+//   onSave(art)   - called after saving, with the server answer { id, title, imageUrl, ... }
+//                   D puts it on the wall as { source: 'user', userArtworkId: art.id }
+//   initialStyle  - optional starting style { metObjectId, title, artist }
+//   saveLabel     - text of the save button (default "Hang on the wall")
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { getErrorMessage, metImageUrl } from '../../api/collection.js';
+import { uploadUserArtwork } from '../../api/userArtworks.js';
+import { DEFAULT_PAINT_OPTIONS, STYLE_SUGGESTIONS } from '../../config/styleSuggestions.js';
+import { useCollectionSearch } from '../../hooks/useCollectionSearch.js';
+import ArtworkGrid from '../collection/ArtworkGrid.jsx';
+import SearchBar from '../collection/SearchBar.jsx';
+
+const PREVIEW_MAX_SIDE = 512; // small copy for the live preview (fast)
+const FINAL_MAX_SIDE = 1024; // size of the saved artwork (long side)
+const STYLE_SAMPLE_SIDE = 128; // enough pixels to get the painting's colors
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024; // photos up to 10 MB
+const MAX_UPLOAD_BYTES = 1024 * 1024; // the server accepts up to 1 MB
+const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+// ---------- Image helpers ----------
+
+async function loadPhoto(file) {
+  // createImageBitmap also fixes the rotation of phone photos (EXIF)
+  if ('createImageBitmap' in window) {
+    try {
+      return await createImageBitmap(file, { imageOrientation: 'from-image' });
+    } catch {
+      // try the old way below
+    }
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    return img;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function loadCorsImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous'; // needed so the canvas can read the pixels
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Could not load the style painting.'));
+    img.src = src;
+  });
+}
+
+// Makes the image smaller (long side = maxSide) and returns its pixels
+function toImageData(source, maxSide) {
+  const width = source.naturalWidth || source.width;
+  const height = source.naturalHeight || source.height;
+  const scale = Math.min(1, maxSide / Math.max(width, height));
+  const w = Math.max(1, Math.round(width * scale));
+  const h = Math.max(1, Math.round(height * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(source, 0, 0, w, h);
+  return ctx.getImageData(0, 0, w, h);
+}
+
+function drawPixels(canvas, width, height, buffer) {
+  canvas.width = width;
+  canvas.height = height;
+  const pixels = new ImageData(new Uint8ClampedArray(buffer), width, height);
+  canvas.getContext('2d').putImageData(pixels, 0, 0);
+}
+
+function canvasToBlob(canvas, quality) {
+  return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+}
+
+// JPEG quality 0.85 first; if the file is still over 1 MB we lower the quality
+async function toJpegUnderLimit(canvas) {
+  for (const quality of [0.85, 0.75, 0.65, 0.5]) {
+    const blob = await canvasToBlob(canvas, quality);
+    if (blob && blob.size <= MAX_UPLOAD_BYTES) return blob;
+  }
+  throw new Error('The image is too large to save. Try a smaller photo.');
+}
+
+// ---------- Talking to the worker ----------
+
+function usePaintWorker(active) {
+  const workerRef = useRef(null);
+  const pending = useRef(new Map());
+  const nextId = useRef(1);
+
+  // Start the worker when the modal opens, stop it when it closes
+  useEffect(() => {
+    if (!active) return undefined;
+    const worker = new Worker(new URL('../../utils/paintify/paintify.worker.js', import.meta.url), {
+      type: 'module',
+    });
+    worker.onmessage = (event) => {
+      const { id, error, ...result } = event.data;
+      const request = pending.current.get(id);
+      if (!request) return;
+      pending.current.delete(id);
+      if (error) request.reject(new Error(error));
+      else request.resolve(result);
+    };
+    workerRef.current = worker;
+    const requests = pending.current;
+    return () => {
+      worker.terminate();
+      workerRef.current = null;
+      requests.forEach((r) => r.reject(new Error('cancelled')));
+      requests.clear();
+    };
+  }, [active]);
+
+  // Sends a copy of the pixels to the worker and waits for the painted result
+  return useCallback((imageData, style, options) => {
+    const worker = workerRef.current;
+    if (!worker) return Promise.reject(new Error('cancelled'));
+    const id = nextId.current++;
+    const buffer = imageData.data.slice().buffer;
+    const stylePayload = style ? { key: style.key, buffer: style.data.slice().buffer } : null;
+    return new Promise((resolve, reject) => {
+      pending.current.set(id, { resolve, reject });
+      worker.postMessage(
+        { id, width: imageData.width, height: imageData.height, buffer, style: stylePayload, options },
+        [buffer]
+      );
+    });
+  }, []);
+}
+
+// ---------- Small UI parts ----------
+
+function Slider({ label, value, min, max, step, onChange, display }) {
+  return (
+    <label className="block">
+      <span className="flex justify-between text-sm text-neutral-700">
+        <span>{label}</span>
+        <span className="tabular-nums text-neutral-500">{display(value)}</span>
+      </span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="mt-1 w-full accent-neutral-900"
+      />
+    </label>
+  );
+}
+
+// Search the collection to use any painting as the style
+function StyleSearch({ onPick }) {
+  const [q, setQ] = useState('');
+  const { items, loading, error, retry } = useCollectionSearch({ q, limit: 8 });
+  return (
+    <div className="mt-2 space-y-2 rounded-lg border border-neutral-200 p-2">
+      <SearchBar value={q} onSearch={setQ} placeholder="Search a painting…" />
+      {q && (
+        <ArtworkGrid
+          artworks={items}
+          loading={loading}
+          error={error}
+          onRetry={retry}
+          onSelect={onPick}
+          columns="grid-cols-4"
+          emptyText="No paintings found."
+        />
+      )}
+    </div>
+  );
+}
+
+// ---------- Main component ----------
+
+export default function PhotoStudio({ open, onClose, onSave, initialStyle, saveLabel = 'Hang on the wall' }) {
+  const paint = usePaintWorker(open);
+  const previewCanvas = useRef(null);
+  const originalCanvas = useRef(null);
+  const styleCache = useRef(new Map());
+  const photoRef = useRef(null); // full size photo (used when saving)
+
+  const [photoPreview, setPhotoPreview] = useState(null); // small ImageData
+  const [photoName, setPhotoName] = useState('');
+  const [styles, setStyles] = useState(STYLE_SUGGESTIONS);
+  const [style, setStyle] = useState(initialStyle || STYLE_SUGGESTIONS[0]);
+  const [styleData, setStyleData] = useState(null);
+  const [showSearch, setShowSearch] = useState(false);
+  const [options, setOptions] = useState(DEFAULT_PAINT_OPTIONS);
+  const [showOriginal, setShowOriginal] = useState(false); // before / after switch
+  const [title, setTitle] = useState('');
+  const [busy, setBusy] = useState(''); // '', 'preview' or 'saving'
+  const [error, setError] = useState('');
+
+  // initialStyle can be a new object on every render, so we only watch its id
+  const initialStyleRef = useRef(initialStyle);
+  initialStyleRef.current = initialStyle;
+  const initialStyleId = initialStyle?.metObjectId;
+
+  // Start clean every time the modal opens
+  useEffect(() => {
+    if (!open) return;
+    const first = initialStyleRef.current;
+    const isNew = first && !STYLE_SUGGESTIONS.some((s) => s.metObjectId === first.metObjectId);
+    setStyles(isNew ? [first, ...STYLE_SUGGESTIONS] : STYLE_SUGGESTIONS);
+    setStyle(first || STYLE_SUGGESTIONS[0]);
+    setPhotoPreview(null);
+    setPhotoName('');
+    photoRef.current = null;
+    setOptions(DEFAULT_PAINT_OPTIONS);
+    setShowOriginal(false);
+    setShowSearch(false);
+    setTitle('');
+    setError('');
+    setBusy('');
+  }, [open, initialStyleId]);
+
+  // Close with the Esc key (not while saving)
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => e.key === 'Escape' && busy !== 'saving' && onClose?.();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, busy, onClose]);
+
+  // Load the pixels of the chosen style painting (we keep them in a cache)
+  useEffect(() => {
+    if (!open || !style) return undefined;
+    let active = true;
+    const key = `met:${style.metObjectId}`;
+    const cached = styleCache.current.get(key);
+    if (cached) {
+      setStyleData(cached);
+      return undefined;
+    }
+    setStyleData(null);
+    loadCorsImage(metImageUrl(style.metObjectId, 'small'))
+      .then((img) => {
+        const data = { key, data: toImageData(img, STYLE_SAMPLE_SIDE).data };
+        styleCache.current.set(key, data);
+        if (active) setStyleData(data);
+      })
+      .catch((err) => active && setError(err.message));
+    return () => {
+      active = false;
+    };
+  }, [open, style]);
+
+  // Draw the original photo for the "Before" view
+  useEffect(() => {
+    if (photoPreview && originalCanvas.current) {
+      drawPixels(originalCanvas.current, photoPreview.width, photoPreview.height, photoPreview.data.slice().buffer);
+    }
+  }, [photoPreview]);
+
+  // Update the live preview when the photo, style or sliders change (250 ms later)
+  useEffect(() => {
+    if (!open || !photoPreview || !styleData) return undefined;
+    let active = true;
+    const timer = setTimeout(async () => {
+      setBusy((b) => (b === 'saving' ? b : 'preview'));
+      try {
+        const result = await paint(photoPreview, styleData, options);
+        if (active && previewCanvas.current) {
+          drawPixels(previewCanvas.current, result.width, result.height, result.buffer);
+        }
+      } catch (err) {
+        if (active && err.message !== 'cancelled') setError(err.message);
+      } finally {
+        if (active) setBusy((b) => (b === 'preview' ? '' : b));
+      }
+    }, 250);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [open, photoPreview, styleData, options, paint]);
+
+  async function handleFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = ''; // so the same file can be chosen again
+    if (!file) return;
+    setError('');
+    if (!ACCEPTED_TYPES.includes(file.type)) {
+      setError('Please choose a JPG, PNG or WebP photo.');
+      return;
+    }
+    if (file.size > MAX_PHOTO_BYTES) {
+      setError('The photo is too big. The limit is 10 MB.');
+      return;
+    }
+    try {
+      const photo = await loadPhoto(file);
+      photoRef.current = photo;
+      setPhotoPreview(toImageData(photo, PREVIEW_MAX_SIDE));
+      setPhotoName(file.name);
+      setShowOriginal(false);
+      if (!title) setTitle(file.name.replace(/\.[^.]+$/, '').slice(0, 80) || 'My painting');
+    } catch {
+      setError('This photo could not be opened. Please try another one.');
+    }
+  }
+
+  function pickStyle(artwork) {
+    const picked = { metObjectId: artwork.metObjectId, title: artwork.title, artist: artwork.artist };
+    if (!styles.some((s) => s.metObjectId === picked.metObjectId)) setStyles((old) => [picked, ...old]);
+    setStyle(picked);
+    setShowSearch(false);
+  }
+
+  async function handleSave() {
+    if (!photoRef.current || !styleData) return;
+    const cleanTitle = title.trim();
+    if (!cleanTitle) {
+      setError('Please give your painting a title.');
+      return;
+    }
+    setBusy('saving');
+    setError('');
+    try {
+      // Make the final version at 1024 px
+      const full = toImageData(photoRef.current, FINAL_MAX_SIDE);
+      const result = await paint(full, styleData, options);
+      const canvas = document.createElement('canvas');
+      drawPixels(canvas, result.width, result.height, result.buffer);
+      const blob = await toJpegUnderLimit(canvas);
+
+      const form = new FormData();
+      form.append('image', blob, 'painting.jpg');
+      form.append('title', cleanTitle);
+      form.append('styleMetObjectId', String(style.metObjectId));
+      form.append('width', String(result.width));
+      form.append('height', String(result.height));
+
+      const saved = await uploadUserArtwork(form);
+      setBusy('');
+      onSave?.({ ...saved, styleTitle: style.title });
+    } catch (err) {
+      setBusy('');
+      if (err.message === 'cancelled') return;
+      setError(
+        err?.response?.status === 401
+          ? 'Please log in to save your painting.'
+          : getErrorMessage(err, err.message)
+      );
+    }
+  }
+
+  if (!open) return null;
+
+  const saving = busy === 'saving';
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-2 sm:p-4"
+      onMouseDown={(e) => e.target === e.currentTarget && !saving && onClose?.()}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="photostudio-title"
+        className="max-h-[95vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-4 shadow-xl sm:p-6"
+      >
+        <div className="mb-4 flex items-start justify-between gap-4">
+          <div>
+            <h2 id="photostudio-title" className="font-serif text-2xl text-neutral-900">
+              PhotoStudio
+            </h2>
+            <p className="text-sm text-neutral-600">
+              Turn your photo into a painting in the style of a Met masterpiece.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={saving}
+            aria-label="Close"
+            className="rounded-full p-2 text-xl leading-none text-neutral-500 hover:bg-neutral-100"
+          >
+            ×
+          </button>
+        </div>
+
+        <div className="grid gap-6 md:grid-cols-[3fr_2fr]">
+          {/* Preview with before / after */}
+          <div>
+            <div className="relative flex min-h-72 items-center justify-center overflow-hidden rounded-xl bg-neutral-100">
+              {photoPreview ? (
+                <>
+                  <canvas
+                    ref={previewCanvas}
+                    className={`max-h-[60vh] max-w-full ${showOriginal ? 'hidden' : ''}`}
+                    aria-label="Painted preview"
+                  />
+                  <canvas
+                    ref={originalCanvas}
+                    className={`max-h-[60vh] max-w-full ${showOriginal ? '' : 'hidden'}`}
+                    aria-label="Original photo"
+                  />
+                </>
+              ) : (
+                <label className="flex cursor-pointer flex-col items-center gap-2 p-8 text-center text-neutral-600">
+                  <span className="text-4xl">🖼️</span>
+                  <span className="font-medium">Choose a photo</span>
+                  <span className="text-xs">JPG, PNG or WebP, up to 10 MB</span>
+                  <input type="file" accept={ACCEPTED_TYPES.join(',')} onChange={handleFile} className="sr-only" />
+                </label>
+              )}
+              {busy && (
+                <div className="absolute right-3 top-3 rounded-full bg-white/90 px-3 py-1 text-xs text-neutral-700 shadow">
+                  {saving ? 'Saving…' : 'Painting…'}
+                </div>
+              )}
+            </div>
+
+            {photoPreview && (
+              <div className="mt-2 flex items-center justify-between text-sm">
+                <div className="inline-flex overflow-hidden rounded-lg border border-neutral-300">
+                  <button
+                    type="button"
+                    onClick={() => setShowOriginal(true)}
+                    className={`px-3 py-1 ${showOriginal ? 'bg-neutral-900 text-white' : ''}`}
+                  >
+                    Before
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowOriginal(false)}
+                    className={`px-3 py-1 ${showOriginal ? '' : 'bg-neutral-900 text-white'}`}
+                  >
+                    After
+                  </button>
+                </div>
+                <label className="cursor-pointer text-neutral-600 underline">
+                  Change photo
+                  <input type="file" accept={ACCEPTED_TYPES.join(',')} onChange={handleFile} className="sr-only" />
+                </label>
+              </div>
+            )}
+            {photoName && <p className="mt-1 truncate text-xs text-neutral-400">{photoName}</p>}
+
+            <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">
+              Everyone can see the photos in a published exhibition. If there are people in your photo,
+              make sure they are okay with it.
+            </p>
+          </div>
+
+          {/* Settings */}
+          <div className="space-y-5">
+            <fieldset>
+              <legend className="mb-2 text-sm font-medium text-neutral-900">Style painting</legend>
+              <div className="grid grid-cols-4 gap-2">
+                {styles.map((s) => (
+                  <button
+                    key={s.metObjectId}
+                    type="button"
+                    title={`${s.title}${s.artist ? ` — ${s.artist}` : ''}`}
+                    onClick={() => setStyle(s)}
+                    aria-pressed={style?.metObjectId === s.metObjectId}
+                    className={`aspect-square overflow-hidden rounded-lg border-2 ${
+                      style?.metObjectId === s.metObjectId ? 'border-neutral-900' : 'border-transparent'
+                    }`}
+                  >
+                    <img src={metImageUrl(s.metObjectId, 'small')} alt={s.title} className="h-full w-full object-cover" />
+                  </button>
+                ))}
+              </div>
+              {style && (
+                <p className="mt-1 text-xs text-neutral-500">
+                  {style.title}
+                  {style.artist ? ` — ${style.artist}` : ''}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowSearch((v) => !v)}
+                className="mt-1 text-xs text-neutral-600 underline"
+              >
+                {showSearch ? 'Hide search' : 'Search for another painting'}
+              </button>
+              {showSearch && <StyleSearch onPick={pickStyle} />}
+            </fieldset>
+
+            <Slider
+              label="Brush size"
+              value={options.brushSize}
+              min={2}
+              max={6}
+              step={1}
+              display={(v) => `${v} px`}
+              onChange={(v) => setOptions((o) => ({ ...o, brushSize: v }))}
+            />
+            <Slider
+              label="Color transfer"
+              value={options.colorStrength}
+              min={0}
+              max={1}
+              step={0.05}
+              display={(v) => `${Math.round(v * 100)}%`}
+              onChange={(v) => setOptions((o) => ({ ...o, colorStrength: v }))}
+            />
+            <Slider
+              label="Canvas texture"
+              value={options.grain}
+              min={0}
+              max={1}
+              step={0.05}
+              display={(v) => `${Math.round(v * 100)}%`}
+              onChange={(v) => setOptions((o) => ({ ...o, grain: v }))}
+            />
+
+            <label className="block">
+              <span className="text-sm font-medium text-neutral-900">Title</span>
+              <input
+                type="text"
+                value={title}
+                maxLength={80}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="My painting"
+                className="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2"
+              />
+            </label>
+
+            {error && (
+              <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                {error}
+              </p>
+            )}
+
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={!photoPreview || !styleData || saving}
+                className="flex-1 rounded-lg bg-neutral-900 px-4 py-2 font-medium text-white hover:bg-neutral-700 disabled:opacity-40"
+              >
+                {saving ? 'Saving…' : saveLabel}
+              </button>
+              <button
+                type="button"
+                onClick={() => setOptions(DEFAULT_PAINT_OPTIONS)}
+                disabled={saving}
+                className="rounded-lg border border-neutral-300 px-4 py-2 text-neutral-700 hover:bg-neutral-50"
+              >
+                Reset
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
