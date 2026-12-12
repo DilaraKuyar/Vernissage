@@ -1,1 +1,96 @@
-//.
+// Dialog shown over the page; it closes with Esc, the close button or a click outside the box.
+import { useEffect, useId, useRef } from 'react';
+import { createPortal } from 'react-dom';
+
+export default function Modal({ open, onClose, title, children, className = '' }) {
+  const titleId = useId();
+  const panelRef = useRef(null);
+  const pressStartedOutside = useRef(false);
+
+  // Keep the latest onClose without re-running the effect below on every render
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+
+  useEffect(() => {
+    if (!open) return undefined;
+
+    const previouslyFocused = document.activeElement;
+    panelRef.current?.focus();
+
+    // Stop the page behind the dialog from scrolling
+    const oldOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        onCloseRef.current?.();
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = oldOverflow;
+      previouslyFocused?.focus?.();
+    };
+  }, [open]);
+
+  if (!open) return null;
+
+  // Close only when the click both started and ended on the dark backdrop, so selecting text
+  // inside the box and releasing the mouse outside does not close it
+  function handleBackdropPointerDown(event) {
+    pressStartedOutside.current = event.target === event.currentTarget;
+  }
+  function handleBackdropClick(event) {
+    if (pressStartedOutside.current && event.target === event.currentTarget) onClose?.();
+  }
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4"
+      onPointerDown={handleBackdropPointerDown}
+      onClick={handleBackdropClick}
+    >
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
+        tabIndex={-1}
+        className={`max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl bg-cream p-6 shadow-xl outline-none ${className}`}
+      >
+        <div className="mb-4 flex items-start justify-between gap-4">
+          {title && (
+            <h2 id={titleId} className="font-serif text-2xl text-ink">
+              {title}
+            </h2>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="-m-2 ml-auto rounded-full p-2 text-ink-soft hover:bg-cream-dark hover:text-ink focus-visible:outline-2 focus-visible:outline-brass"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              className="size-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>,
+    document.body
+  );
+}
