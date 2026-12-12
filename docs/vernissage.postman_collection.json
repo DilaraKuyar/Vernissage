@@ -667,33 +667,6 @@
               }
             }
           ]
-        },
-        {
-          "name": "Delete",
-          "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/exhibitions/{{exhibitionId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "exhibitions",
-                "{{exhibitionId}}"
-              ]
-            },
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{token}}",
-                  "type": "string"
-                }
-              ]
-            }
-          }
         }
       ]
     },
@@ -1033,6 +1006,39 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"featured\": true\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cleanup",
+      "description": "Run last: deleting the exhibition also deletes its comments, so the Comments and Admin requests above need it to still exist.",
+      "item": [
+        {
+          "name": "Delete exhibition",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/exhibitions/{{exhibitionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "exhibitions",
+                "{{exhibitionId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
             }
           }
         }
