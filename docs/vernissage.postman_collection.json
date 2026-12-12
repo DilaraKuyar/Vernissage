@@ -93,6 +93,7 @@
                 "exec": [
                   "const body = pm.response.json();",
                   "if (body.token) pm.collectionVariables.set('token', body.token);",
+                  "if (body.user) pm.collectionVariables.set('userId', body.user._id);",
                   "pm.test('status is 2xx', () => pm.response.to.be.success);"
                 ]
               }
