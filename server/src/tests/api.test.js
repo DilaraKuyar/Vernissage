@@ -17,7 +17,7 @@ vi.mock('../services/metService.js', () => {
   });
   return {
     getObjects: vi.fn(async (ids) => [...new Set(ids)].map(fake)),
-    getObject: vi.fn(async (id) => fake(id)),     
+    getObject: vi.fn(async (id) => fake(id)),
     getDepartments: vi.fn(async () => []),
     search: vi.fn(async () => ({ items: [], total: 0, page: 1, limit: 20 })),
     toArtworkSummary: vi.fn((a) => ({ source: 'met', itemKey: `met:${a.metObjectId}`, ...a })),
@@ -253,7 +253,7 @@ describe.skipIf(!TEST_URI)('Vernissage API', () => {
       expect(res.status).toBe(403);
     });
 
-       it('rejects the 21st artwork (400)', async () => {
+    it('rejects the 21st artwork (400)', async () => {
       const u = await registerUser('painter');
       // Put 20 artworks straight into the database (uploading 20 files one by one is too slow)
       const { UserArtwork } = await import('../models/UserArtwork.js');

@@ -3,11 +3,7 @@
 // reactions are deleted too. When an artwork is removed from an exhibition, its reactions are deleted.
 import mongoose from 'mongoose';
 import { Comment } from '../models/Comment.js';
-import {
-  Exhibition,
-  itemKeyOf,
-  MIN_ITEMS_TO_PUBLISH,
-} from '../models/Exhibition.js';
+import { Exhibition, itemKeyOf, MIN_ITEMS_TO_PUBLISH } from '../models/Exhibition.js';
 import { Like } from '../models/Like.js';
 import { Reaction, REACTION_TYPES } from '../models/Reaction.js';
 import { UserArtwork } from '../models/UserArtwork.js';
@@ -131,7 +127,8 @@ async function loadArtworkSummaries(items) {
     ? await UserArtwork.find({ _id: { $in: userIds } }).populate('owner', 'username')
     : [];
   const styleIds = userArtworks.map((a) => a.styleMetObjectId).filter(Boolean);
-  const metArtworks = metIds.length || styleIds.length ? await getObjects([...metIds, ...styleIds]) : [];
+  const metArtworks =
+    metIds.length || styleIds.length ? await getObjects([...metIds, ...styleIds]) : [];
 
   const styleTitles = new Map(metArtworks.map((a) => [a.metObjectId, a.title]));
   const byKey = new Map();
@@ -305,7 +302,11 @@ export async function updateExhibition(req, res) {
       (i) => i.source === 'met' && i.metObjectId === body.coverMetObjectId
     );
     if (body.coverMetObjectId !== null && !isInExhibition) {
-      throw new ApiError(400, 'VALIDATION_ERROR', 'The cover must be one of the exhibition artworks');
+      throw new ApiError(
+        400,
+        'VALIDATION_ERROR',
+        'The cover must be one of the exhibition artworks'
+      );
     }
     exhibition.coverMetObjectId = body.coverMetObjectId ?? coverOf(exhibition.items);
   }
