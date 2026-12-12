@@ -129,7 +129,7 @@ npm run dev
 
 ### 4. Seed demo data
 
-Populate MongoDB with sample published exhibitions and an admin user:
+Populate MongoDB with sample published exhibitions and an admin user. First set `SEED_ADMIN_PASSWORD` and `SEED_CURATOR_PASSWORD` in `server/.env` to passwords of your own (there are no defaults; the script stops without them):
 
 ```bash
 cd server

@@ -1,7 +1,8 @@
 // Demo data: creates 1 admin, 1 demo user and 5 published exhibitions with real Met artworks.
 // Run it once from the server folder:  node src/scripts/seedDemo.js
 // You can run it again; it deletes the old demo exhibitions first.
-// Optional .env values: SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD
+// Required .env values: SEED_ADMIN_PASSWORD, SEED_CURATOR_PASSWORD (there are no default passwords,
+// because this repo is public). Optional: SEED_ADMIN_EMAIL
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import { connectDB } from '../config/db.js';
@@ -12,16 +13,22 @@ import { Reaction } from '../models/Reaction.js';
 import { User } from '../models/User.js';
 import { search } from '../services/metService.js';
 
+// Reads a password from .env. Placeholders from .env.example like "<choose_a_password>" count as missing.
+function readPassword(name) {
+  const value = process.env[name];
+  return value && !/^<.*>$/.test(value) ? value : null;
+}
+
 const ADMIN = {
   username: 'admin',
   email: process.env.SEED_ADMIN_EMAIL || 'admin@vernissage.dev',
-  password: process.env.SEED_ADMIN_PASSWORD || 'Admin12345!',
+  password: readPassword('SEED_ADMIN_PASSWORD'),
 };
 
 const CURATOR = {
   username: 'demo_curator',
   email: 'curator@vernissage.dev',
-  password: 'Curator12345!',
+  password: readPassword('SEED_CURATOR_PASSWORD'),
 };
 
 const THEMES = [
@@ -74,6 +81,20 @@ async function upsertUser({ username, email, password }, role) {
 }
 
 async function main() {
+  // Stop before touching the database if a password is missing
+  const missing = [
+    !ADMIN.password && 'SEED_ADMIN_PASSWORD',
+    !CURATOR.password && 'SEED_CURATOR_PASSWORD',
+  ].filter(Boolean);
+  if (missing.length > 0) {
+    console.error(
+      `Seed stopped: missing ${missing.join(' and ')}. Add your own password(s) to server/.env ` +
+        'and run the script again. Nothing was changed in the database.'
+    );
+    process.exitCode = 1;
+    return;
+  }
+
   await connectDB();
 
   const admin = await upsertUser(ADMIN, 'admin');
@@ -122,9 +143,10 @@ async function main() {
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
 
-  console.log('\nDemo login:');
-  console.log(`  admin   -> ${ADMIN.email} / ${ADMIN.password}`);
-  console.log(`  curator -> ${CURATOR.email} / ${CURATOR.password}`);
+  // Passwords are not printed; they are the ones in server/.env
+  console.log('\nDemo login (passwords: SEED_ADMIN_PASSWORD, SEED_CURATOR_PASSWORD in .env):');
+  console.log(`  admin   -> ${ADMIN.email}`);
+  console.log(`  curator -> ${CURATOR.email}`);
 }
 
 main()

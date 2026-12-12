@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Vernissage API",
-    "description": "All endpoints from plan section 6. Run 'Login' first; it saves the token automatically. Set baseUrl to the Render URL for the live API.",
+    "description": "All endpoints from plan section 6. Run 'Login' first; it saves the token automatically. Login uses the adminPassword variable: set it to your SEED_ADMIN_PASSWORD in Postman and don't save it in this file. Set baseUrl to the Render URL for the live API.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -27,6 +27,10 @@
     },
     {
       "key": "userId",
+      "value": ""
+    },
+    {
+      "key": "adminPassword",
       "value": ""
     }
   ],
@@ -120,7 +124,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"admin@vernissage.dev\",\n  \"password\": \"Admin12345!\"\n}"
+              "raw": "{\n  \"email\": \"admin@vernissage.dev\",\n  \"password\": \"{{adminPassword}}\"\n}"
             }
           },
           "event": [
