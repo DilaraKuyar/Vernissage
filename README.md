@@ -92,7 +92,7 @@ Configure `server/.env`:
 | Variable | Example / Notes |
 | --- | --- |
 | `MONGODB_URI` | `mongodb+srv://<user>:<password>@cluster.mongodb.net/vernissage` |
-| `JWT_SECRET` | 64-character random secret string |
+| `JWT_SECRET` | Random secret, at least 32 characters (required; the server won't start without it). Generate: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
 | `JWT_EXPIRES_IN` | `7d` |
 | `CLIENT_ORIGIN` | `http://localhost:5173` _(no trailing slash)_ |
 | `PORT` | `5000` |
