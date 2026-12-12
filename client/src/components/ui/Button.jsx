@@ -1,4 +1,4 @@
-// Button in three styles (primary, secondary, ghost) with a loading state; with "to" it is a link.
+// Button in five styles (see VARIANTS) with a loading state; with "to" it is a link.
 import { Link } from 'react-router';
 import Spinner from './Spinner.jsx';
 
@@ -6,6 +6,9 @@ const VARIANTS = {
   primary: 'bg-ink text-cream hover:bg-ink-soft',
   secondary: 'border border-ink/25 bg-transparent text-ink hover:border-ink/50 hover:bg-cream-dark',
   ghost: 'bg-transparent text-ink-soft hover:bg-cream-dark hover:text-ink',
+  // For actions that destroy something, such as deleting an exhibition (same red as error texts)
+  danger: 'bg-red-700 text-cream hover:bg-red-800',
+  dangerGhost: 'bg-transparent text-red-700 hover:bg-red-700/10 hover:text-red-800',
 };
 
 const SIZES = {

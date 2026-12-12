@@ -34,7 +34,7 @@ export default function ExhibitionGrid({
     );
   }
 
-  if (exhibitions.length === 0) return empty;
+  if (exhibitions.length === 0) return <div className={className}>{empty}</div>;
 
   // While new results load, the old ones stay visible but faded
   return (
