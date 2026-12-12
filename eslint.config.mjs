@@ -51,6 +51,34 @@ const browserGlobals = {
   IntersectionObserver: 'readonly',
   CustomEvent: 'readonly',
   Event: 'readonly',
+  createImageBitmap: 'readonly',
+};
+
+// ESLint alone does not see that <Navbar /> uses the Navbar import, so it reports every component as
+// unused. This small local rule marks the variables used as JSX element names (no extra package needed).
+const jsxUsesVars = {
+  meta: {
+    type: 'problem',
+    docs: { description: 'Mark variables used as JSX element names as used' },
+    schema: [],
+  },
+  create(context) {
+    return {
+      JSXOpeningElement(node) {
+        let name = node.name;
+        if (name.type === 'JSXNamespacedName') return;
+        let isMember = false;
+        while (name.type === 'JSXMemberExpression') {
+          name = name.object;
+          isMember = true;
+        }
+        // <div> is an HTML tag, but <Navbar> and <Ui.Button> point to variables
+        if (isMember || /^[A-Z]/.test(name.name)) {
+          context.sourceCode.markVariableAsUsed(name.name, node);
+        }
+      },
+    };
+  },
 };
 
 export default [
@@ -76,6 +104,9 @@ export default [
       },
       globals: browserGlobals,
     },
-    rules: commonRules,
+    plugins: {
+      local: { rules: { 'jsx-uses-vars': jsxUsesVars } },
+    },
+    rules: { ...commonRules, 'local/jsx-uses-vars': 'error' },
   },
 ];
