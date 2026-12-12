@@ -1,3 +1,16 @@
-// [Kişi A] Admin rotaları için Zod doğrulama şemaları — PDF Bölüm 3 & 6
-// role body:     { role: 'user' | 'admin' }
-// featured body: { featured: boolean }
+// Zod schemas for the admin routes.
+import { z } from 'zod';
+
+export const roleSchema = z.object({
+  role: z.enum(['user', 'admin']),
+});
+
+export const featuredSchema = z.object({
+  featured: z.boolean(),
+});
+
+export const usersQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});

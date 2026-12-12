@@ -1,5 +1,16 @@
-// [Kişi A] Yorum düzenleme ve silme rotaları (/api/comments) — PDF Bölüm 6
-// PATCH  /:id (yorum sahibi)        -> Yorum metnini güncelle, edited = true
-// DELETE /:id (yorum sahibi, admin) -> 204
-// Not: Sergiye ait yorumları listeleme ve ekleme /api/exhibitions/:id/comments altında.
-// Hazır olunca app.js içine app.use('/api/comments', commentRoutes) olarak bağla.
+// Comment routes (/api/comments)
+// PATCH  /:id (author)        -> edit the text, edited = true
+// DELETE /:id (author, admin) -> 204
+// Listing and adding comments are under /api/exhibitions/:id/comments.
+import { Router } from 'express';
+import * as c from '../controllers/comments.js';
+import { auth } from '../middleware/auth.js';
+import { validate } from '../middleware/validate.js';
+import { commentBodySchema } from '../validators/comments.js';
+
+const router = Router();
+
+router.patch('/:id', auth, validate(commentBodySchema), c.updateComment);
+router.delete('/:id', auth, c.deleteComment);
+
+export default router;
