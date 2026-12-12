@@ -23,16 +23,15 @@ const upload = multer({
   },
 });
 
-// Turns multer errors (for example a file over 1 MB) into our normal 400 error
+// Turns upload errors into our normal 400 error: multer limits (for example a file over 1 MB)
+// and broken multipart bodies that multer cannot read. Our own ApiErrors (JPEG only) pass as they are.
 function uploadImage(req, res, next) {
   upload.single('image')(req, res, (err) => {
     if (!err) return next();
-    if (err instanceof multer.MulterError) {
-      const message =
-        err.code === 'LIMIT_FILE_SIZE' ? 'Image must be at most 1 MB' : 'Invalid file upload';
-      return next(new ApiError(400, 'VALIDATION_ERROR', message));
-    }
-    next(err);
+    if (err instanceof ApiError) return next(err);
+    const message =
+      err.code === 'LIMIT_FILE_SIZE' ? 'Image must be at most 1 MB' : 'Invalid file upload';
+    next(new ApiError(400, 'VALIDATION_ERROR', message));
   });
 }
 
