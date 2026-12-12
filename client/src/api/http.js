@@ -37,7 +37,11 @@ export function isCanceled(error) {
 // Turns an axios error into { code, status, message, fieldErrors } for error boxes and forms.
 // The server always answers { error: { code, message, details: [{ path, message }] } } (plan section 6).
 export function getApiError(error, fallback = 'Something went wrong. Please try again.') {
-  if (!error?.response) {
+  // Not a request error at all (for example a bug in the code): keep the general message
+  if (!error?.isAxiosError) {
+    return { code: 'UNKNOWN_ERROR', status: 0, message: fallback, fieldErrors: {} };
+  }
+  if (!error.response) {
     return {
       code: 'NETWORK_ERROR',
       status: 0,
