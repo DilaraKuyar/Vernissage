@@ -271,7 +271,7 @@ export function toArtworkSummary(artwork) {
 
 // ---------- Search ----------
 
-async function searchIds({ q, departmentId, offset, limit }) {
+async function searchIds({ q, departmentId, isHighlight, offset, limit }) {
   const params = new URLSearchParams({
     q,
     hasImages: 'true',
@@ -279,6 +279,7 @@ async function searchIds({ q, departmentId, offset, limit }) {
     limit: String(limit),
   });
   if (departmentId) params.set('departmentId', String(departmentId));
+  if (isHighlight) params.set('isHighlight', 'true');
   const url = `${BASE_URL}/v1.1/search?${params}`;
 
   return searchCache.wrap(url, async () => {
@@ -291,10 +292,11 @@ async function searchIds({ q, departmentId, offset, limit }) {
   });
 }
 
-export async function search({ q, departmentId, page, limit }) {
+export async function search({ q, departmentId, isHighlight, page, limit }) {
   const { total, objectIDs } = await searchIds({
     q,
     departmentId,
+    isHighlight,
     offset: (page - 1) * limit,
     limit,
   });

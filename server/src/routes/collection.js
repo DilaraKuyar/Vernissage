@@ -1,6 +1,6 @@
 // Collection routes (/api/collection), all public
 // GET /departments           -> Met departments (cached 24 hours)
-// GET /search                -> query: q, departmentId, page, limit
+// GET /search                -> query: q, departmentId, isHighlight, page, limit
 // GET /objects/:metObjectId  -> all fields of one artwork
 // GET /image/:metObjectId    -> query: size=small|large, the image itself (closed proxy)
 import { Router } from 'express';

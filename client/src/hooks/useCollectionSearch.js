@@ -1,13 +1,13 @@
 // Hook that searches the Met collection and supports "Load more".
 // Used by CollectionPage, PhotoStudio and D's ArtworkPicker.
 // Usage: const { items, total, incomplete, loading, loadingMore, error, hasMore, loadMore, retry } =
-//   useCollectionSearch({ q, departmentId })
+//   useCollectionSearch({ q, departmentId, isHighlight })
 // incomplete: the server couldn't load some artworks right now (the Met is limiting requests).
 // When it couldn't load any of them, the server answers 503 and we get an error instead.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getErrorMessage, searchCollection } from '../api/collection.js';
 
-export function useCollectionSearch({ q, departmentId, limit = 20 }) {
+export function useCollectionSearch({ q, departmentId, isHighlight = false, limit = 20 }) {
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
   const [incomplete, setIncomplete] = useState(false);
@@ -32,7 +32,7 @@ export function useCollectionSearch({ q, departmentId, limit = 20 }) {
 
       try {
         const result = await searchCollection(
-          { q: query, departmentId, page: pageToLoad, limit },
+          { q: query, departmentId, isHighlight, page: pageToLoad, limit },
           { signal: controller.signal }
         );
         // The same artwork can come twice from the Met, so we skip duplicates
@@ -58,7 +58,7 @@ export function useCollectionSearch({ q, departmentId, limit = 20 }) {
         }
       }
     },
-    [query, departmentId, limit]
+    [query, departmentId, isHighlight, limit]
   );
 
   // New search text or department: start again from page 1

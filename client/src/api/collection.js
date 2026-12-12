@@ -27,10 +27,15 @@ export async function getDepartments() {
   return data.items;
 }
 
-// Returns { items: ArtworkSummary[], total, page, limit }
-export async function searchCollection({ q, departmentId, page = 1, limit = 20 }, { signal } = {}) {
+// Returns { items: ArtworkSummary[], total, page, limit } (+ incomplete, unavailableCount).
+// isHighlight: only the Met's highlights (its selection of important works)
+export async function searchCollection(
+  { q, departmentId, isHighlight = false, page = 1, limit = 20 },
+  { signal } = {}
+) {
   const params = { q, page, limit };
   if (departmentId) params.departmentId = departmentId;
+  if (isHighlight) params.isHighlight = true;
   const { data } = await http.get('/collection/search', { params, signal });
   return data;
 }

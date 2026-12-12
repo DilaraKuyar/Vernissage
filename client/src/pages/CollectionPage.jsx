@@ -1,6 +1,6 @@
 // Collection page (/collection): search the Met, filter by department and "Load more".
 // The search text and department are kept in the URL (?q=monet&dept=11) so the back button works.
-// Before the user searches, the box is empty and the page shows highlights (DEFAULT_QUERY);
+// Before the user searches, the box is empty and the page shows the Met's highlights (HIGHLIGHTS);
 // ?q= only goes into the URL when the user searches for something.
 import { useCallback } from 'react';
 import { useSearchParams } from 'react-router';
@@ -10,8 +10,10 @@ import SearchBar from '../components/collection/SearchBar.jsx';
 import { useCollectionSearch } from '../hooks/useCollectionSearch.js';
 import { useDepartments } from '../hooks/useDepartments.js';
 
-// What the highlights are made of; never shown in the search box or the URL
-const DEFAULT_QUERY = 'painting';
+// What the highlights are made of; never shown in the search box or the URL. The Met's highlights in
+// European Paintings are almost all public domain with an image, so few requests are wasted.
+// A department chosen in the filter replaces European Paintings.
+const HIGHLIGHTS = { q: '*', departmentId: 11, isHighlight: true };
 
 export default function CollectionPage() {
   const [params, setParams] = useSearchParams();
@@ -20,10 +22,11 @@ export default function CollectionPage() {
 
   const { departments, failed } = useDepartments();
   const { items, total, incomplete, loading, loadingMore, error, hasMore, loadMore, retry } =
-    useCollectionSearch({
-      q: q || DEFAULT_QUERY,
-      departmentId,
-    });
+    useCollectionSearch(
+      q
+        ? { q, departmentId }
+        : { ...HIGHLIGHTS, departmentId: departmentId || HIGHLIGHTS.departmentId }
+    );
 
   // Changes one value in the URL (empty value = remove it)
   const updateParam = useCallback(
