@@ -59,7 +59,10 @@ export function kuwahara(data, width, height, radius = 4) {
 
   // Sum of the rectangle from [x0, y0] to [x1, y1] (both included)
   const rect = (arr, x0, y0, x1, y1) =>
-    arr[(y1 + 1) * W + (x1 + 1)] - arr[y0 * W + (x1 + 1)] - arr[(y1 + 1) * W + x0] + arr[y0 * W + x0];
+    arr[(y1 + 1) * W + (x1 + 1)] -
+    arr[y0 * W + (x1 + 1)] -
+    arr[(y1 + 1) * W + x0] +
+    arr[y0 * W + x0];
 
   const maxX = width - 1;
   const maxY = height - 1;

@@ -1,7 +1,11 @@
 // Search box for the collection. It searches when the user stops typing (400 ms) or presses Enter.
 import { useEffect, useRef, useState } from 'react';
 
-export default function SearchBar({ value = '', onSearch, placeholder = 'Search the Met collection…' }) {
+export default function SearchBar({
+  value = '',
+  onSearch,
+  placeholder = 'Search the Met collection…',
+}) {
   const [text, setText] = useState(value);
   const lastSent = useRef(value);
 

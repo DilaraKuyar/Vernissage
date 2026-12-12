@@ -16,10 +16,11 @@ export default function CollectionPage() {
   const departmentId = Number(params.get('dept')) || '';
 
   const { departments, failed } = useDepartments();
-  const { items, total, loading, loadingMore, error, hasMore, loadMore, retry } = useCollectionSearch({
-    q,
-    departmentId,
-  });
+  const { items, total, loading, loadingMore, error, hasMore, loadMore, retry } =
+    useCollectionSearch({
+      q,
+      departmentId,
+    });
 
   // Changes one value in the URL (empty value = remove it)
   const updateParam = useCallback(
