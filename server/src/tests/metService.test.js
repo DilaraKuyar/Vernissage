@@ -11,6 +11,9 @@ vi.mock('../models/Artwork.js', () => ({
       saved.set(metObjectId, { ...doc, metObjectId });
       return saved.get(metObjectId);
     },
+    updateOne: async ({ metObjectId }, { $set }) => {
+      saved.set(metObjectId, { metObjectId, ...saved.get(metObjectId), ...$set });
+    },
   },
 }));
 
@@ -228,5 +231,55 @@ describe('metService for other errors', () => {
     expect(artwork.metObjectId).toBe(3);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(met.isMetBlocked()).toBe(false);
+  });
+});
+
+describe('metService and artworks we cannot use', () => {
+  const notPublic = (id) => ({ ...usable(id), isPublicDomain: false });
+  const noImage = (id) => ({ ...usable(id), primaryImageSmall: '' });
+
+  it('remembers them, so the Met is asked about each one only once', async () => {
+    fetchMock.mockImplementation(
+      fakeMet({
+        search: { total: 4, objectIDs: [1, 2, 3, 4] },
+        objects: { 1: usable(1), 2: notPublic(2), 3: noImage(3) }, // 4: not found (404)
+      })
+    );
+
+    const result = await met.search({ q: 'sea', page: 1, limit: 20 });
+    expect(result.items.map((a) => a.metObjectId)).toEqual([1]);
+    expect(result).not.toHaveProperty('incomplete');
+    expect(fetchMock).toHaveBeenCalledTimes(5); // the search + 4 artworks
+
+    // Another search with the same artworks: only the search itself goes to the Met
+    const again = await met.search({ q: 'ocean', page: 1, limit: 20 });
+    expect(again.items.map((a) => a.metObjectId)).toEqual([1]);
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+
+    // They don't show up anywhere else either, still without asking the Met
+    await expect(met.getObject(2)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(met.getImage(3)).rejects.toMatchObject({ statusCode: 404 });
+    expect(await met.getObjects([1, 2, 3, 4])).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+
+    // Only the mark is kept, not the details of a copyrighted artwork
+    expect(saved.get(2)).toEqual({
+      metObjectId: 2,
+      usable: false,
+      isPublicDomain: false,
+      fetchedAt: expect.any(Date),
+    });
+  });
+
+  it('asks the Met again after 30 days', async () => {
+    fetchMock.mockImplementation(fakeMet({ objects: { 5: notPublic(5) } }));
+    await expect(met.getObject(5)).rejects.toMatchObject({ statusCode: 404 });
+
+    moveClock(31 * 24 * 60 * 60 * 1000);
+    fetchMock.mockImplementation(fakeMet({ objects: { 5: usable(5) } }));
+    const artwork = await met.getObject(5);
+
+    expect(artwork).toMatchObject({ metObjectId: 5, usable: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

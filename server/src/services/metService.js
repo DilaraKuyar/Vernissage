@@ -3,7 +3,8 @@
 // - /v1/departments: cached 24 hours
 // - /v1.1/search with offset and limit: cached 1 hour (the old /v1/search is closed)
 // - /v1/objects/<id>: first look in our Artwork collection, max 5 requests at the same time, 8 s timeout
-// - artworks that are not public domain or have no image are skipped
+// - artworks that are not public domain or have no image are skipped, and remembered as usable: false
+//   in the Artwork collection, so we ask the Met about them again only after UNUSABLE_RECHECK_MS
 // - if the Met does not answer we throw 502 UPSTREAM_ERROR
 // - a 403 means the Met's firewall is blocking our IP (it does this for about 20 minutes after too
 //   many requests). Then we send NO requests for BLOCK_MS, only answer from our caches, and throw
@@ -21,6 +22,7 @@ const MAX_CONCURRENT = 5;
 const MIN_GAP_MS = 120; // small pause between requests, so the Met does not think we are a bot
 const RETRY_DELAY_MS = 1500;
 const BLOCK_MS = 60 * 1000; // how long we stay away from the Met after a 403
+const UNUSABLE_RECHECK_MS = 30 * 24 * 60 * 60 * 1000; // an artwork can become public domain later
 const IMAGE_HOST = 'images.metmuseum.org';
 
 // ---------- Limit: max 5 Met requests at the same time ----------
@@ -156,6 +158,7 @@ function toArtwork(raw) {
     objectURL: raw.objectURL || '',
     isPublicDomain: Boolean(raw.isPublicDomain),
     fetchedAt: new Date(),
+    usable: true,
   };
 }
 
@@ -165,16 +168,36 @@ function isUsable(raw) {
 
 const inFlight = new Map(); // only one request at a time for the same artwork
 
+function isRecent(artwork, maxAgeMs) {
+  return Date.now() - new Date(artwork.fetchedAt).getTime() < maxAgeMs;
+}
+
 // Returns the artwork, or null if we can't use it (not found / not public domain / no image).
 async function findObject(metObjectId) {
   const cached = await Artwork.findOne({ metObjectId });
-  if (cached) return cached;
+  if (cached && cached.usable !== false) return cached;
+  // We already know we can't use it: no need to ask the Met
+  if (cached && isRecent(cached, UNUSABLE_RECHECK_MS)) return null;
 
   if (inFlight.has(metObjectId)) return inFlight.get(metObjectId);
 
   const promise = (async () => {
     const raw = await fetchJson(`${BASE_URL}/v1/objects/${metObjectId}`);
-    if (!isUsable(raw)) return null; // we don't save artworks that are copyrighted or have no image
+    if (!isUsable(raw)) {
+      // Not found, copyrighted or without an image: we keep only this mark, none of its details
+      await Artwork.updateOne(
+        { metObjectId },
+        {
+          $set: {
+            usable: false,
+            isPublicDomain: Boolean(raw?.isPublicDomain),
+            fetchedAt: new Date(),
+          },
+        },
+        { upsert: true }
+      );
+      return null;
+    }
     return Artwork.findOneAndUpdate({ metObjectId }, toArtwork(raw), {
       upsert: true,
       new: true,
