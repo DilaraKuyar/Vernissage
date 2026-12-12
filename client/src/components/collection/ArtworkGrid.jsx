@@ -1,5 +1,7 @@
 // Grid of artwork cards. It also shows the loading, error and empty states.
 // selectedIds: metObjectIds to mark as selected (for D's ArtworkPicker).
+// incomplete: shows a note that some artworks couldn't be loaded (from useCollectionSearch).
+import ErrorMessage from '../ui/ErrorMessage.jsx';
 import ArtworkCard from './ArtworkCard.jsx';
 
 export default function ArtworkGrid({
@@ -7,6 +9,7 @@ export default function ArtworkGrid({
   loading = false,
   error = '',
   onRetry,
+  incomplete = false,
   onSelect,
   selectedIds = [],
   emptyText = 'No artworks found. Try another search.',
@@ -14,18 +17,7 @@ export default function ArtworkGrid({
 }) {
   const selected = selectedIds instanceof Set ? selectedIds : new Set(selectedIds);
 
-  if (error) {
-    return (
-      <div role="alert" className="rounded-lg bg-red-50 p-4 text-center text-red-700">
-        <p>{error}</p>
-        {onRetry && (
-          <button type="button" onClick={onRetry} className="mt-2 font-medium underline">
-            Try again
-          </button>
-        )}
-      </div>
-    );
-  }
+  if (error) return <ErrorMessage message={error} onRetry={onRetry} />;
 
   // Skeleton cards while the first page is loading
   if (loading) {
@@ -47,20 +39,34 @@ export default function ArtworkGrid({
     );
   }
 
+  const note = incomplete && (
+    <p role="status" className="mb-3 rounded-lg bg-brass/10 px-3 py-2 text-sm text-ink-soft">
+      Some artworks couldn&apos;t be loaded right now. Try again in a minute.
+    </p>
+  );
+
   if (artworks.length === 0) {
-    return <p className="p-8 text-center text-neutral-500">{emptyText}</p>;
+    return (
+      <>
+        {note}
+        <p className="p-8 text-center text-neutral-500">{emptyText}</p>
+      </>
+    );
   }
 
   return (
-    <div className={`grid gap-4 ${columns}`}>
-      {artworks.map((artwork) => (
-        <ArtworkCard
-          key={artwork.metObjectId}
-          artwork={artwork}
-          onSelect={onSelect}
-          selected={selected.has(artwork.metObjectId)}
-        />
-      ))}
-    </div>
+    <>
+      {note}
+      <div className={`grid gap-4 ${columns}`}>
+        {artworks.map((artwork) => (
+          <ArtworkCard
+            key={artwork.metObjectId}
+            artwork={artwork}
+            onSelect={onSelect}
+            selected={selected.has(artwork.metObjectId)}
+          />
+        ))}
+      </div>
+    </>
   );
 }

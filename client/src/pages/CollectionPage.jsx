@@ -19,7 +19,7 @@ export default function CollectionPage() {
   const departmentId = Number(params.get('dept')) || '';
 
   const { departments, failed } = useDepartments();
-  const { items, total, loading, loadingMore, error, hasMore, loadMore, retry } =
+  const { items, total, incomplete, loading, loadingMore, error, hasMore, loadMore, retry } =
     useCollectionSearch({
       q: q || DEFAULT_QUERY,
       departmentId,
@@ -76,7 +76,13 @@ export default function CollectionPage() {
         )
       )}
 
-      <ArtworkGrid artworks={items} loading={loading} error={error} onRetry={retry} />
+      <ArtworkGrid
+        artworks={items}
+        loading={loading}
+        error={error}
+        onRetry={retry}
+        incomplete={incomplete}
+      />
 
       {hasMore && !loading && !error && (
         <div className="mt-8 text-center">

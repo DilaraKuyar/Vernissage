@@ -1,12 +1,16 @@
 // Hook that searches the Met collection and supports "Load more".
 // Used by CollectionPage, PhotoStudio and D's ArtworkPicker.
-// Usage: const { items, total, loading, loadingMore, error, hasMore, loadMore, retry } = useCollectionSearch({ q, departmentId })
+// Usage: const { items, total, incomplete, loading, loadingMore, error, hasMore, loadMore, retry } =
+//   useCollectionSearch({ q, departmentId })
+// incomplete: the server couldn't load some artworks right now (the Met is limiting requests).
+// When it couldn't load any of them, the server answers 503 and we get an error instead.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getErrorMessage, searchCollection } from '../api/collection.js';
 
 export function useCollectionSearch({ q, departmentId, limit = 20 }) {
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
+  const [incomplete, setIncomplete] = useState(false);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -41,6 +45,8 @@ export function useCollectionSearch({ q, departmentId, limit = 20 }) {
           return list;
         });
         setTotal(result.total);
+        // With "Load more", one incomplete page is enough to show the note
+        setIncomplete((old) => (append && old) || Boolean(result.incomplete));
         setPage(pageToLoad);
       } catch (err) {
         if (controller.signal.aborted) return;
@@ -60,6 +66,7 @@ export function useCollectionSearch({ q, departmentId, limit = 20 }) {
     if (!query) {
       setItems([]);
       setTotal(0);
+      setIncomplete(false);
       return undefined;
     }
     load(1, false);
@@ -72,5 +79,5 @@ export function useCollectionSearch({ q, departmentId, limit = 20 }) {
   }, [loading, loadingMore, hasMore, load, page]);
   const retry = useCallback(() => setRetryCount((n) => n + 1), []);
 
-  return { items, total, loading, loadingMore, error, hasMore, loadMore, retry };
+  return { items, total, incomplete, loading, loadingMore, error, hasMore, loadMore, retry };
 }

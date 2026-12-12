@@ -173,7 +173,7 @@ function Slider({ label, value, min, max, step, onChange, display }) {
 // Search the collection to use any painting as the style
 function StyleSearch({ onPick }) {
   const [q, setQ] = useState('');
-  const { items, loading, error, retry } = useCollectionSearch({ q, limit: 8 });
+  const { items, incomplete, loading, error, retry } = useCollectionSearch({ q, limit: 8 });
   return (
     <div className="mt-2 space-y-2 rounded-lg border border-neutral-200 p-2">
       <SearchBar value={q} onSearch={setQ} placeholder="Search a painting…" />
@@ -183,6 +183,7 @@ function StyleSearch({ onPick }) {
           loading={loading}
           error={error}
           onRetry={retry}
+          incomplete={incomplete}
           onSelect={onPick}
           columns="grid-cols-4"
           emptyText="No paintings found."
