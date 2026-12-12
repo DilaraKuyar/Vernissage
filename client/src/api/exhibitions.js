@@ -3,15 +3,16 @@
 // D can add the other calls (create, like, comments...) to this same file.
 import http from './http.js';
 
-// Returns { items, total, page, limit }
-export async function listExhibitions(params = {}) {
-  const { data } = await http.get('/exhibitions', { params });
+// Published exhibitions. params: { q, sort: 'newest' | 'popular', featured, page, limit }
+// Returns { items, total, page, limit }; signal (optional) cancels the request
+export async function listExhibitions(params = {}, { signal } = {}) {
+  const { data } = await http.get('/exhibitions', { params, signal });
   return data;
 }
 
-// Returns { items } with all of my exhibitions (drafts too)
-export async function getMyExhibitions() {
-  const { data } = await http.get('/exhibitions/mine');
+// Returns all of my exhibitions as an array (drafts too), last updated first
+export async function getMyExhibitions({ signal } = {}) {
+  const { data } = await http.get('/exhibitions/mine', { signal });
   return data.items;
 }
 
