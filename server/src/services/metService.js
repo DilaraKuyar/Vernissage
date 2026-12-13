@@ -201,7 +201,7 @@ async function findObject(metObjectId) {
     }
     return Artwork.findOneAndUpdate({ metObjectId }, toArtwork(raw), {
       upsert: true,
-      new: true,
+      returnDocument: 'after',
       setDefaultsOnInsert: true,
     });
   })();

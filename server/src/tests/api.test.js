@@ -67,19 +67,23 @@ async function publish(token, id) {
     .send({ status: 'published' });
 }
 
+// Empties every collection but keeps them and their indexes.
+// The test database user may not drop the database, so dropDatabase is not used.
+async function clearDatabase() {
+  const collections = await mongoose.connection.db.collections();
+  await Promise.all(collections.map((c) => c.deleteMany({})));
+}
+
 describe.skipIf(!TEST_URI)('Vernissage API', () => {
   beforeAll(async () => {
     await mongoose.connect(TEST_URI);
     await mongoose.connection.syncIndexes();
   });
 
-  beforeEach(async () => {
-    const collections = await mongoose.connection.db.collections();
-    await Promise.all(collections.map((c) => c.deleteMany({})));
-  });
+  beforeEach(clearDatabase);
 
   afterAll(async () => {
-    await mongoose.connection.dropDatabase();
+    await clearDatabase();
     await mongoose.disconnect();
   });
 
@@ -253,6 +257,7 @@ describe.skipIf(!TEST_URI)('Vernissage API', () => {
       expect(res.status).toBe(403);
     });
 
+    // About 20 round trips to the database: the default 5 s timeout is sometimes too short on Atlas
     it('sends a published exhibition left with fewer than 3 artworks back to draft', async () => {
       const u = await registerUser('painter');
       const created = await upload(u.token, JPEG);
@@ -295,7 +300,7 @@ describe.skipIf(!TEST_URI)('Vernissage API', () => {
       expect(await after(large._id)).toMatchObject({ status: 'published' });
       expect((await after(large._id)).items).toHaveLength(3);
       expect(await after(draft._id)).toMatchObject({ status: 'draft' });
-    });
+    }, 20_000);
 
     it("forbids reading the usage of someone else's artwork (403)", async () => {
       const a = await registerUser('painter');

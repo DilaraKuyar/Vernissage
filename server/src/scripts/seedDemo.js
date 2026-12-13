@@ -76,7 +76,7 @@ async function upsertUser({ username, email, password }, role) {
   return User.findOneAndUpdate(
     { email },
     { username, email, passwordHash, role },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
   );
 }
 
