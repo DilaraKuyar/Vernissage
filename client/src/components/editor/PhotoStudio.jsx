@@ -114,9 +114,10 @@ async function photoToJpeg(photo) {
   return toJpegUnderLimit(canvas);
 }
 
-// JPEG quality 0.85 first; if the file is still over 1 MB we lower the quality
+// JPEG quality 0.92 first (keeps the brush edges and the canvas grain; a 1024 px painting is about 160 KB);
+// if the file is still over 1 MB we lower the quality
 async function toJpegUnderLimit(canvas) {
-  for (const quality of [0.85, 0.75, 0.65, 0.5]) {
+  for (const quality of [0.92, 0.85, 0.75, 0.65, 0.5]) {
     const blob = await canvasToBlob(canvas, quality);
     if (blob && blob.size <= MAX_UPLOAD_BYTES) return blob;
   }
