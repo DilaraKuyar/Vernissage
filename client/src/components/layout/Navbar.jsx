@@ -1,4 +1,5 @@
-// Top bar: logo, main links and account links; below 768 px the links move into a hamburger menu.
+// Top bar: logo, main links and account links; below 1024 px the links move into a hamburger menu
+// (at tablet widths the full bar, with the profile link and an admin's extra link, does not fit).
 import { startTransition, useEffect, useId, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../../hooks/useAuth.js';
@@ -80,7 +81,7 @@ export default function Navbar() {
     <header className="sticky top-0 z-40 border-b border-ink/10 bg-cream/95 backdrop-blur">
       <nav
         aria-label="Main"
-        className="mx-auto flex h-16 max-w-6xl items-center gap-4 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] lg:gap-8"
+        className="mx-auto flex h-16 max-w-6xl items-center gap-4 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] xl:gap-8"
       >
         <Link
           to="/"
@@ -89,8 +90,8 @@ export default function Navbar() {
           Vernissage
         </Link>
 
-        {/* Desktop links (768 px and wider) */}
-        <ul className="hidden items-center gap-5 md:flex lg:gap-7">
+        {/* Desktop links (1024 px and wider) */}
+        <ul className="hidden items-center gap-5 lg:flex xl:gap-7">
           {links.map((link) => (
             <li key={link.to}>
               <NavLink to={link.to} className={desktopLinkClass}>
@@ -100,19 +101,24 @@ export default function Navbar() {
           ))}
         </ul>
 
-        <div className="ml-auto hidden items-center gap-3 md:flex">
+        <div className="ml-auto hidden items-center gap-3 lg:flex">
           {/* While the saved session is being checked, show nothing instead of the wrong buttons */}
           {loading ? null : user ? (
             <>
               <Button to="/exhibitions/new" size="sm">
                 New exhibition
               </Button>
-              <span
-                className="hidden max-w-48 truncate text-sm text-ink-soft lg:block"
-                title={`Logged in as ${user.username}`}
+              <NavLink
+                to="/profile"
+                className={({ isActive }) =>
+                  `max-w-36 truncate rounded-full px-2 py-1 xl:max-w-48 text-sm hover:text-ink focus-visible:outline-2 focus-visible:outline-brass ${
+                    isActive ? 'text-ink underline underline-offset-4' : 'text-ink-soft'
+                  }`
+                }
+                title={`Logged in as ${user.username}. Open your profile`}
               >
                 {user.username}
-              </span>
+              </NavLink>
               <Button variant="ghost" size="sm" onClick={handleLogout}>
                 Log out
               </Button>
@@ -129,10 +135,10 @@ export default function Navbar() {
           )}
         </div>
 
-        {/* Hamburger button (below 768 px) */}
+        {/* Hamburger button (below 1024 px) */}
         <button
           type="button"
-          className="-mr-2 ml-auto inline-flex size-11 items-center justify-center rounded-full text-ink hover:bg-cream-dark focus-visible:outline-2 focus-visible:outline-brass md:hidden"
+          className="-mr-2 ml-auto inline-flex size-11 items-center justify-center rounded-full text-ink hover:bg-cream-dark focus-visible:outline-2 focus-visible:outline-brass lg:hidden"
           aria-expanded={menuOpen}
           aria-controls={menuId}
           aria-label={menuOpen ? 'Close menu' : 'Open menu'}
@@ -146,7 +152,7 @@ export default function Navbar() {
       {menuOpen && (
         <div
           id={menuId}
-          className="border-t border-ink/10 pr-[max(1rem,env(safe-area-inset-right))] pb-4 pl-[max(1rem,env(safe-area-inset-left))] md:hidden"
+          className="border-t border-ink/10 pr-[max(1rem,env(safe-area-inset-right))] pb-4 pl-[max(1rem,env(safe-area-inset-left))] lg:hidden"
         >
           <ul className="space-y-1 pt-3">
             {links.map((link) => (
@@ -167,7 +173,13 @@ export default function Navbar() {
                   </Button>
                   <div className="flex items-center justify-between gap-3">
                     <p className="min-w-0 truncate text-sm text-ink-soft">
-                      Logged in as <span className="font-medium text-ink">{user.username}</span>
+                      Logged in as{' '}
+                      <Link
+                        to="/profile"
+                        className="font-medium text-ink underline underline-offset-4 hover:text-brass"
+                      >
+                        {user.username}
+                      </Link>
                     </p>
                     <Button variant="secondary" size="sm" onClick={handleLogout}>
                       Log out

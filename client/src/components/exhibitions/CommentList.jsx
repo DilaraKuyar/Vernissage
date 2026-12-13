@@ -13,6 +13,7 @@ function EditForm({ comment, onSave, onCancel }) {
   const [text, setText] = useState(comment.text);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [textError, setTextError] = useState(''); // the server's message about the text itself
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -24,10 +25,13 @@ function EditForm({ comment, onSave, onCancel }) {
     }
     setSaving(true);
     setError('');
+    setTextError('');
     try {
       await onSave(trimmed);
     } catch (err) {
-      setError(getApiError(err, "Your changes couldn't be saved.").message);
+      const apiError = getApiError(err, "Your changes couldn't be saved.");
+      if (apiError.fieldErrors.text) setTextError(apiError.fieldErrors.text);
+      else setError(apiError.message);
       setSaving(false);
     }
   }
@@ -39,7 +43,11 @@ function EditForm({ comment, onSave, onCancel }) {
         label="Edit your comment"
         srOnlyLabel
         value={text}
-        onChange={setText}
+        onChange={(value) => {
+          setText(value);
+          setTextError('');
+        }}
+        error={textError}
         autoFocus
         onKeyDown={(e) => e.key === 'Escape' && !saving && onCancel()}
       />

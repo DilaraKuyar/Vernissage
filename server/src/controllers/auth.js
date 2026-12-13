@@ -1,12 +1,13 @@
 // Register, login and "me". Passwords are hashed with bcryptjs and tokens are made with jsonwebtoken.
-// We never send passwordHash back.
+// We never send passwordHash back. Emails arrive trimmed and in lower case (validators/auth.js).
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import { User } from '../models/User.js';
+import { checkEmailDomain } from '../services/emailDomain.js';
 import { ApiError } from '../utils/ApiError.js';
 
-const SALT_ROUNDS = 10;
+export const SALT_ROUNDS = 10;
 
 function signToken(user) {
   return jwt.sign({ sub: user._id.toString(), role: user.role }, env.jwtSecret, {
@@ -14,7 +15,7 @@ function signToken(user) {
   });
 }
 
-function publicUser(user) {
+export function publicUser(user) {
   return {
     _id: user._id,
     username: user.username,
@@ -32,6 +33,14 @@ export async function register(req, res) {
   if (existing) {
     const field = existing.email === email ? 'email' : 'username';
     throw new ApiError(409, 'CONFLICT', `${field} is already in use`);
+  }
+
+  // No verification email: we only check that the domain can receive mail at all.
+  // If DNS is slow or fails ('unknown'), the registration goes ahead.
+  if ((await checkEmailDomain(email)) === 'no-mail') {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Validation failed', [
+      { path: 'email', message: "This email domain doesn't seem to accept mail." },
+    ]);
   }
 
   const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);

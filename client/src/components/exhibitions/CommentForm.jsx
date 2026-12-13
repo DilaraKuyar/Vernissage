@@ -8,8 +8,18 @@ import ErrorMessage from '../ui/ErrorMessage.jsx';
 
 const MAX_COMMENT_LENGTH = 500; // same limit as the server
 
-// The text box shared by this form and CommentList's edit form
-export function CommentTextarea({ id, value, onChange, label, srOnlyLabel = false, ...props }) {
+// The text box shared by this form and CommentList's edit form. error: the server's message for the
+// text itself (for example "A comment can have at most 500 characters."), shown under the box.
+export function CommentTextarea({
+  id,
+  value,
+  onChange,
+  label,
+  srOnlyLabel = false,
+  error = '',
+  ...props
+}) {
+  const errorId = `${id}-error`;
   return (
     <>
       <label
@@ -24,15 +34,27 @@ export function CommentTextarea({ id, value, onChange, label, srOnlyLabel = fals
         onChange={(e) => onChange(e.target.value)}
         maxLength={MAX_COMMENT_LENGTH}
         rows={3}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
         className={
-          'block w-full resize-y rounded-lg border border-ink/20 bg-cream px-3 py-2 text-base text-ink ' +
-          'placeholder:text-ink-soft/60 focus:border-brass focus:outline-2 focus:outline-offset-0 focus:outline-brass'
+          'block w-full resize-y rounded-lg border bg-cream px-3 py-2 text-base text-ink ' +
+          'placeholder:text-ink-soft/60 focus:border-brass focus:outline-2 focus:outline-offset-0 focus:outline-brass ' +
+          (error ? 'border-red-700' : 'border-ink/20')
         }
         {...props}
       />
-      <p className="mt-1 text-right text-xs text-ink-soft" aria-live="polite">
-        {value.length}/{MAX_COMMENT_LENGTH}
-      </p>
+      <div className="mt-1 flex items-start justify-between gap-3">
+        {error ? (
+          <p id={errorId} className="text-sm text-red-700">
+            {error}
+          </p>
+        ) : (
+          <span />
+        )}
+        <p className="shrink-0 text-xs text-ink-soft" aria-live="polite">
+          {value.length}/{MAX_COMMENT_LENGTH}
+        </p>
+      </div>
     </>
   );
 }
@@ -43,6 +65,7 @@ export default function CommentForm({ loggedIn, onSubmit }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const [textError, setTextError] = useState(''); // the server's message about the text itself
 
   if (!loggedIn) {
     return (
@@ -65,11 +88,14 @@ export default function CommentForm({ loggedIn, onSubmit }) {
     if (!trimmed || sending) return;
     setSending(true);
     setError('');
+    setTextError('');
     try {
       await onSubmit(trimmed);
       setText('');
     } catch (err) {
-      setError(getApiError(err, "Your comment couldn't be posted.").message);
+      const apiError = getApiError(err, "Your comment couldn't be posted.");
+      if (apiError.fieldErrors.text) setTextError(apiError.fieldErrors.text);
+      else setError(apiError.message);
     } finally {
       setSending(false);
     }
@@ -81,7 +107,11 @@ export default function CommentForm({ loggedIn, onSubmit }) {
         id={id}
         label="Add a comment"
         value={text}
-        onChange={setText}
+        onChange={(value) => {
+          setText(value);
+          setTextError('');
+        }}
+        error={textError}
         placeholder="What stayed with you?"
       />
       <ErrorMessage message={error} />

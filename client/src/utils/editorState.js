@@ -38,7 +38,23 @@ export function fromUserArtwork(artwork, username = '') {
     title: artwork.title,
     artist: username,
     imageUrl: artwork.imageUrl ?? `/api/user-artworks/${id}/image`,
+    // For editing in PhotoStudio (only in the owner's own list)
+    hasOriginal: Boolean(artwork.hasOriginal),
+    styleMetObjectId: artwork.styleMetObjectId ?? null,
+    settings: artwork.settings ?? null,
   };
+}
+
+// After an edit: every placed copy of that user artwork gets the new title and image address
+export function withUpdatedArtwork(items, artwork) {
+  const next = {};
+  for (const [slot, item] of Object.entries(items)) {
+    const same = String(item.artwork.userArtworkId) === String(artwork.userArtworkId);
+    next[slot] = same
+      ? { ...item, artwork: { ...item.artwork, title: artwork.title, imageUrl: artwork.imageUrl } }
+      : item;
+  }
+  return next;
 }
 
 // Drops a deleted user artwork from a request body (the server removes it from exhibitions itself)

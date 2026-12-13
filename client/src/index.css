@@ -14,6 +14,11 @@
 
 /* Normal pages scroll; only the full-screen 3D dev page (dev.css) hides the overflow */
 @layer base {
+  /* <main> takes the focus only as a fallback (a dialog whose opener was removed); no frame around the page */
+  main:focus {
+    outline: none;
+  }
+
   html {
     color-scheme: light;
     background-color: var(--color-cream);

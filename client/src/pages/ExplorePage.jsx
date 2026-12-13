@@ -10,6 +10,7 @@ import Pagination from '../components/ui/Pagination.jsx';
 import { useDebounce } from '../hooks/useDebounce.js';
 import { useFetch } from '../hooks/useFetch.js';
 import { pluralize } from '../utils/format.js';
+import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
 const PAGE_SIZE = 12;
 const SORTS = [
@@ -36,6 +37,7 @@ function EmptyState({ title, text, action }) {
 }
 
 export default function ExplorePage() {
+  useDocumentTitle('Explore exhibitions');
   const [params, setParams] = useSearchParams();
   const { q, sort, page } = readParams(params);
   const sortId = useId();

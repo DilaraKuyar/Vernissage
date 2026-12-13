@@ -22,3 +22,14 @@ export async function setFeatured(exhibitionId, featured) {
   const { data } = await http.patch(`/admin/exhibitions/${exhibitionId}/featured`, { featured });
   return data;
 }
+
+// Deletes a user with everything they made (not yourself, not the last admin)
+export async function deleteUser(userId) {
+  await http.delete(`/admin/users/${userId}`);
+}
+
+// Puts a published exhibition back to draft (and stops featuring it). Returns { _id, status, featured }
+export async function unpublishExhibition(exhibitionId) {
+  const { data } = await http.patch(`/admin/exhibitions/${exhibitionId}/unpublish`);
+  return data;
+}

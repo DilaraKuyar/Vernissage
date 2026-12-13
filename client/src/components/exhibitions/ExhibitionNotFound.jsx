@@ -1,4 +1,4 @@
-// "Exhibition not found" screen for a missing exhibition, or one the visitor may not see or edit.
+// "Exhibition not found" screen for a missing exhibition, or a draft the visitor may not see.
 import Button from '../ui/Button.jsx';
 
 export default function ExhibitionNotFound() {

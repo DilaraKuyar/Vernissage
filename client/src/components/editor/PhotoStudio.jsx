@@ -1,6 +1,9 @@
 // PhotoStudio: a modal that turns the user's photo into an oil painting in the style of a Met painting.
 // Everything happens in the browser, in a Web Worker (color transfer + Kuwahara filter + canvas grain).
-// Only the finished JPEG is sent to the server.
+// The finished JPEG is sent to the server, together with the photo scaled to 1024 px (the "original", which
+// only its owner can load again) and the slider values, so the painting can be edited later.
+// A photo can be chosen with the file picker or dropped onto the photo area; both go through the same type
+// and size checks.
 //
 // How to use it (D's editor or ArtworkPage):
 //   <PhotoStudio open={open} onClose={() => setOpen(false)} onSave={(artwork) => ...} />
@@ -11,9 +14,17 @@
 //                   D puts it on the wall as { source: 'user', userArtworkId: art.id }
 //   initialStyle  - optional starting style { metObjectId, title, artist }
 //   saveLabel     - text of the save button (default "Hang on the wall")
+//   editArtwork   - optional: a saved artwork with an original ({ userArtworkId, title, styleMetObjectId,
+//                   settings }). The studio opens with its photo, style, sliders and title, and saving
+//                   updates it (PATCH, same id) instead of making a new one.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getErrorMessage, metImageUrl } from '../../api/collection.js';
-import { uploadUserArtwork } from '../../api/userArtworks.js';
+import { getArtwork, getErrorMessage, metImageUrl } from '../../api/collection.js';
+import { isCanceled } from '../../api/http.js';
+import {
+  getUserArtworkOriginal,
+  updateUserArtwork,
+  uploadUserArtwork,
+} from '../../api/userArtworks.js';
 import { DEFAULT_PAINT_OPTIONS, STYLE_SUGGESTIONS } from '../../config/styleSuggestions.js';
 import { useCollectionSearch } from '../../hooks/useCollectionSearch.js';
 import ArtworkGrid from '../collection/ArtworkGrid.jsx';
@@ -25,6 +36,13 @@ const STYLE_SAMPLE_SIDE = 128; // enough pixels to get the painting's colors
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024; // photos up to 10 MB
 const MAX_UPLOAD_BYTES = 1024 * 1024; // the server accepts up to 1 MB
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+// Saved slider values without the empty ones (an old save may not have all three)
+function pickDefined(values) {
+  return Object.fromEntries(
+    Object.entries(values ?? {}).filter(([, value]) => value !== null && value !== undefined)
+  );
+}
 
 // ---------- Image helpers ----------
 
@@ -82,6 +100,16 @@ function drawPixels(canvas, width, height, buffer) {
 
 function canvasToBlob(canvas, quality) {
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+}
+
+// The photo at the studio's working size, as a JPEG under 1 MB (kept so the painting can be edited later)
+async function photoToJpeg(photo) {
+  const pixels = toImageData(photo, FINAL_MAX_SIDE);
+  const canvas = document.createElement('canvas');
+  canvas.width = pixels.width;
+  canvas.height = pixels.height;
+  canvas.getContext('2d').putImageData(pixels, 0, 0);
+  return toJpegUnderLimit(canvas);
 }
 
 // JPEG quality 0.85 first; if the file is still over 1 MB we lower the quality
@@ -201,12 +229,14 @@ export default function PhotoStudio({
   onSave,
   initialStyle,
   saveLabel = 'Hang on the wall',
+  editArtwork = null,
 }) {
   const paint = usePaintWorker(open);
   const previewCanvas = useRef(null);
   const originalCanvas = useRef(null);
   const styleCache = useRef(new Map());
   const photoRef = useRef(null); // full size photo (used when saving)
+  const photoChanged = useRef(false); // editing: a new photo replaces the saved original
 
   const [photoPreview, setPhotoPreview] = useState(null); // small ImageData
   const [photoName, setPhotoName] = useState('');
@@ -217,31 +247,82 @@ export default function PhotoStudio({
   const [options, setOptions] = useState(DEFAULT_PAINT_OPTIONS);
   const [showOriginal, setShowOriginal] = useState(false); // before / after switch
   const [title, setTitle] = useState('');
-  const [busy, setBusy] = useState(''); // '', 'preview' or 'saving'
+  const [busy, setBusy] = useState(''); // '', 'opening' (loading a saved photo), 'preview' or 'saving'
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState(''); // e.g. "several files dropped, we used the first"
+  const [dragOver, setDragOver] = useState(false);
+  const dragDepth = useRef(0); // dragenter/dragleave also fire for child elements
+  const saving = busy === 'saving';
 
-  // initialStyle can be a new object on every render, so we only watch its id
+  // initialStyle and editArtwork can be new objects on every render, so we only watch their ids
   const initialStyleRef = useRef(initialStyle);
   initialStyleRef.current = initialStyle;
   const initialStyleId = initialStyle?.metObjectId;
+  const editRef = useRef(editArtwork);
+  editRef.current = editArtwork;
+  const editId = editArtwork?.userArtworkId ?? null;
+  const editing = Boolean(editId);
 
   // Start clean every time the modal opens
   useEffect(() => {
     if (!open) return;
-    const first = initialStyleRef.current;
+    const edit = editRef.current;
+    const first = edit?.styleMetObjectId
+      ? (STYLE_SUGGESTIONS.find((s) => s.metObjectId === edit.styleMetObjectId) ?? {
+          metObjectId: edit.styleMetObjectId,
+          title: '',
+          artist: '',
+        })
+      : initialStyleRef.current;
     const isNew = first && !STYLE_SUGGESTIONS.some((s) => s.metObjectId === first.metObjectId);
     setStyles(isNew ? [first, ...STYLE_SUGGESTIONS] : STYLE_SUGGESTIONS);
     setStyle(first || STYLE_SUGGESTIONS[0]);
     setPhotoPreview(null);
     setPhotoName('');
     photoRef.current = null;
-    setOptions(DEFAULT_PAINT_OPTIONS);
+    photoChanged.current = false;
+    setOptions({ ...DEFAULT_PAINT_OPTIONS, ...pickDefined(edit?.settings) });
     setShowOriginal(false);
     setShowSearch(false);
-    setTitle('');
+    setTitle(edit?.title ?? '');
     setError('');
-    setBusy('');
-  }, [open, initialStyleId]);
+    setNotice('');
+    setDragOver(false);
+    dragDepth.current = 0;
+    setBusy(edit ? 'opening' : '');
+  }, [open, initialStyleId, editId]);
+
+  // Editing: load the saved original photo, and the style painting's name when it is not a suggestion
+  useEffect(() => {
+    if (!open || !editId) return undefined;
+    const controller = new AbortController();
+    getUserArtworkOriginal(editId, { signal: controller.signal })
+      .then((blob) => loadPhoto(blob))
+      .then((photo) => {
+        if (controller.signal.aborted) return;
+        photoRef.current = photo;
+        setPhotoPreview(toImageData(photo, PREVIEW_MAX_SIDE));
+        setBusy('');
+      })
+      .catch((err) => {
+        if (controller.signal.aborted || isCanceled(err)) return;
+        setBusy('');
+        setError(getErrorMessage(err, 'Your saved photo could not be loaded. Please try again.'));
+      });
+
+    const styleId = editRef.current?.styleMetObjectId;
+    if (styleId && !STYLE_SUGGESTIONS.some((s) => s.metObjectId === styleId)) {
+      getArtwork(styleId)
+        .then((art) => {
+          if (controller.signal.aborted) return;
+          const named = { metObjectId: styleId, title: art.title, artist: art.artist };
+          setStyles((old) => old.map((s) => (s.metObjectId === styleId ? named : s)));
+          setStyle((old) => (old?.metObjectId === styleId ? named : old));
+        })
+        .catch(() => {}); // the name is only a label; the painting itself still loads by id
+    }
+    return () => controller.abort();
+  }, [open, editId]);
 
   // Close with the Esc key (not while saving)
   useEffect(() => {
@@ -309,10 +390,8 @@ export default function PhotoStudio({
     };
   }, [open, photoPreview, styleData, options, paint]);
 
-  async function handleFile(event) {
-    const file = event.target.files?.[0];
-    event.target.value = ''; // so the same file can be chosen again
-    if (!file) return;
+  // The same checks for a chosen and a dropped file
+  async function acceptFile(file) {
     setError('');
     if (!ACCEPTED_TYPES.includes(file.type)) {
       setError('Please choose a JPG, PNG or WebP photo.');
@@ -325,6 +404,7 @@ export default function PhotoStudio({
     try {
       const photo = await loadPhoto(file);
       photoRef.current = photo;
+      photoChanged.current = true;
       setPhotoPreview(toImageData(photo, PREVIEW_MAX_SIDE));
       setPhotoName(file.name);
       setShowOriginal(false);
@@ -332,6 +412,47 @@ export default function PhotoStudio({
     } catch {
       setError('This photo could not be opened. Please try another one.');
     }
+  }
+
+  function handleFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = ''; // so the same file can be chosen again
+    setNotice('');
+    if (file) acceptFile(file);
+  }
+
+  // Drag and drop: only drags that carry files light up the area (not text or images from the page)
+  const carriesFiles = (event) => Array.from(event.dataTransfer?.types ?? []).includes('Files');
+
+  function handleDragEnter(event) {
+    if (!carriesFiles(event) || saving) return;
+    event.preventDefault();
+    dragDepth.current += 1;
+    setDragOver(true);
+  }
+
+  function handleDragOver(event) {
+    if (!carriesFiles(event) || saving) return;
+    event.preventDefault(); // allows the drop
+    event.dataTransfer.dropEffect = 'copy';
+  }
+
+  function handleDragLeave(event) {
+    if (!carriesFiles(event)) return;
+    dragDepth.current = Math.max(0, dragDepth.current - 1);
+    if (dragDepth.current === 0) setDragOver(false);
+  }
+
+  function handleDrop(event) {
+    if (!carriesFiles(event)) return;
+    event.preventDefault(); // otherwise the browser opens the file and leaves the page
+    dragDepth.current = 0;
+    setDragOver(false);
+    if (saving) return;
+    const files = Array.from(event.dataTransfer.files);
+    if (files.length === 0) return;
+    setNotice(files.length > 1 ? 'You dropped several files; we used the first one.' : '');
+    acceptFile(files[0]);
   }
 
   function pickStyle(artwork) {
@@ -365,12 +486,19 @@ export default function PhotoStudio({
 
       const form = new FormData();
       form.append('image', blob, 'painting.jpg');
+      // The photo is sent again only when it is new (editing keeps the saved original otherwise)
+      if (!editing || photoChanged.current) {
+        form.append('original', await photoToJpeg(photoRef.current), 'original.jpg');
+      }
       form.append('title', cleanTitle);
       form.append('styleMetObjectId', String(style.metObjectId));
       form.append('width', String(result.width));
       form.append('height', String(result.height));
+      form.append('brushSize', String(options.brushSize));
+      form.append('colorStrength', String(options.colorStrength));
+      form.append('grain', String(options.grain));
 
-      const saved = await uploadUserArtwork(form);
+      const saved = editing ? await updateUserArtwork(editId, form) : await uploadUserArtwork(form);
       setBusy('');
       onSave?.({ ...saved, styleTitle: style.title });
     } catch (err) {
@@ -386,8 +514,6 @@ export default function PhotoStudio({
 
   if (!open) return null;
 
-  const saving = busy === 'saving';
-
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-2 sm:p-4"
@@ -402,10 +528,12 @@ export default function PhotoStudio({
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>
             <h2 id="photostudio-title" className="font-serif text-2xl text-neutral-900">
-              PhotoStudio
+              {editing ? 'Edit your painting' : 'PhotoStudio'}
             </h2>
             <p className="text-sm text-neutral-600">
-              Turn your photo into a painting in the style of a Met masterpiece.
+              {editing
+                ? 'Change the style, the sliders or the title. Every exhibition shows the new version.'
+                : 'Turn your photo into a painting in the style of a Met masterpiece.'}
             </p>
           </div>
           <button
@@ -422,8 +550,20 @@ export default function PhotoStudio({
         <div className="grid gap-6 md:grid-cols-[3fr_2fr]">
           {/* Preview with before / after */}
           <div>
-            <div className="relative flex min-h-72 items-center justify-center overflow-hidden rounded-xl bg-neutral-100">
-              {photoPreview ? (
+            <div
+              onDragEnter={handleDragEnter}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              className={`relative flex min-h-72 items-center justify-center overflow-hidden rounded-xl border-2 border-dashed transition-colors ${
+                dragOver ? 'border-brass bg-brass/10' : 'border-transparent bg-neutral-100'
+              }`}
+            >
+              {busy === 'opening' ? (
+                <p role="status" className="p-8 text-sm text-neutral-600">
+                  Opening your photo…
+                </p>
+              ) : photoPreview ? (
                 <>
                   <canvas
                     ref={previewCanvas}
@@ -437,9 +577,12 @@ export default function PhotoStudio({
                   />
                 </>
               ) : (
-                <label className="flex cursor-pointer flex-col items-center gap-2 p-8 text-center text-neutral-600">
-                  <span className="text-4xl">🖼️</span>
+                <label className="flex cursor-pointer flex-col items-center gap-2 rounded-lg p-8 text-center text-neutral-600 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brass">
+                  <span className="text-4xl" aria-hidden="true">
+                    🖼️
+                  </span>
                   <span className="font-medium">Choose a photo</span>
+                  <span className="text-sm">or drag and drop it here</span>
                   <span className="text-xs">JPG, PNG or WebP, up to 10 MB</span>
                   <input
                     type="file"
@@ -449,9 +592,17 @@ export default function PhotoStudio({
                   />
                 </label>
               )}
+              {dragOver && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-cream/85"
+                >
+                  <p className="font-serif text-2xl text-ink">Drop your photo here</p>
+                </div>
+              )}
               {busy && (
                 <div className="absolute right-3 top-3 rounded-full bg-white/90 px-3 py-1 text-xs text-neutral-700 shadow">
-                  {saving ? 'Saving…' : 'Painting…'}
+                  {saving ? 'Saving…' : busy === 'opening' ? 'Opening…' : 'Painting…'}
                 </div>
               )}
             </div>
@@ -474,7 +625,7 @@ export default function PhotoStudio({
                     After
                   </button>
                 </div>
-                <label className="cursor-pointer text-neutral-600 underline">
+                <label className="cursor-pointer rounded text-neutral-600 underline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brass">
                   Change photo
                   <input
                     type="file"
@@ -486,10 +637,16 @@ export default function PhotoStudio({
               </div>
             )}
             {photoName && <p className="mt-1 truncate text-xs text-neutral-400">{photoName}</p>}
+            {notice && (
+              <p role="status" className="mt-2 text-sm text-ink-soft">
+                {notice}
+              </p>
+            )}
 
             <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">
-              Everyone can see the photos in a published exhibition. If there are people in your
-              photo, make sure they are okay with it.
+              Everyone can see the paintings in a published exhibition. Your original photo is kept
+              only so you can edit the painting later, and only you can see it. If there are people
+              in your photo, make sure they are okay with it.
             </p>
           </div>
 

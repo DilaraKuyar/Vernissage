@@ -2,6 +2,7 @@
 import { useEffect } from 'react';
 import { Outlet, Route, Routes, useLocation } from 'react-router';
 import AdminRoute from './components/layout/AdminRoute.jsx';
+import FlashNotice from './components/layout/FlashNotice.jsx';
 import Footer from './components/layout/Footer.jsx';
 import Navbar from './components/layout/Navbar.jsx';
 import ProtectedRoute from './components/layout/ProtectedRoute.jsx';
@@ -9,17 +10,21 @@ import ServerWakeNotice from './components/layout/ServerWakeNotice.jsx';
 import AdminPage from './pages/AdminPage.jsx';
 import ArtworkPage from './pages/ArtworkPage.jsx';
 import CollectionPage from './pages/CollectionPage.jsx';
+import CuratorPage from './pages/CuratorPage.jsx';
 import EditorPage from './pages/EditorPage.jsx';
 import ExhibitionPage from './pages/ExhibitionPage.jsx';
+import { usePreventFileDrop } from './hooks/usePreventFileDrop.js';
 import ExplorePage from './pages/ExplorePage.jsx';
 import HomePage from './pages/HomePage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import MyExhibitionsPage from './pages/MyExhibitionsPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
+import ProfilePage from './pages/ProfilePage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
 
 function Layout() {
   const { pathname } = useLocation();
+  usePreventFileDrop();
 
   // A new page starts at the top (the router keeps the old scroll position otherwise)
   useEffect(() => {
@@ -38,6 +43,7 @@ function Layout() {
       <ServerWakeNotice />
       {/* A div, not <main>: every page renders its own <main> */}
       <div id="content" className="flex-1">
+        <FlashNotice />
         <Outlet />
       </div>
       <Footer />
@@ -62,6 +68,7 @@ export default function App() {
           }
         />
         <Route path="exhibitions/:id" element={<ExhibitionPage />} />
+        <Route path="curators/:username" element={<CuratorPage />} />
         <Route
           path="exhibitions/:id/edit"
           element={
@@ -75,6 +82,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <MyExhibitionsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="profile"
+          element={
+            <ProtectedRoute>
+              <ProfilePage />
             </ProtectedRoute>
           }
         />

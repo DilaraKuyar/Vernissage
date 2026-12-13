@@ -6,7 +6,8 @@ import { Comment } from '../models/Comment.js';
 import { Exhibition, itemKeyOf, MIN_ITEMS_TO_PUBLISH } from '../models/Exhibition.js';
 import { Like } from '../models/Like.js';
 import { Reaction, REACTION_TYPES } from '../models/Reaction.js';
-import { UserArtwork } from '../models/UserArtwork.js';
+import { UserArtwork, userArtworkImageUrl } from '../models/UserArtwork.js';
+import { deleteExhibitionsWithActivity } from '../services/cleanup.js';
 import { getObjects, toArtworkSummary } from '../services/metService.js';
 import { ApiError } from '../utils/ApiError.js';
 import { paginated } from '../utils/pagination.js';
@@ -42,10 +43,14 @@ async function loadVisibleExhibition(id, user) {
   return exhibition;
 }
 
+// Someone else's draft answers 404 like it does for GET, so changing or deleting it does not reveal that
+// it exists; someone else's published exhibition (visible anyway) answers 403
 function assertCanEdit(user, exhibition) {
-  if (!isOwnerOrAdmin(user, exhibition)) {
-    throw new ApiError(403, 'FORBIDDEN', 'You can only change your own exhibitions');
+  if (isOwnerOrAdmin(user, exhibition)) return;
+  if (exhibition.status !== 'published') {
+    throw new ApiError(404, 'NOT_FOUND', 'Exhibition not found');
   }
+  throw new ApiError(403, 'FORBIDDEN', 'You can only change your own exhibitions');
 }
 
 // Checks that the artworks exist and that the user artworks belong to the exhibition owner
@@ -83,8 +88,8 @@ function coverImageUrl(exhibition) {
     : null;
 }
 
-// List view: a light summary without the artworks
-function summary(exhibition) {
+// List view: a light summary without the artworks (also used by the curator page)
+export function summary(exhibition) {
   const obj = exhibition.toObject();
   delete obj.__v;
   delete obj.items;
@@ -114,7 +119,7 @@ function userArtworkSummary(artwork, styleTitles) {
     department: '',
     styleMetObjectId: artwork.styleMetObjectId,
     styleTitle: styleTitles.get(artwork.styleMetObjectId) ?? null,
-    imageUrl: `/api/user-artworks/${artwork._id}/image`,
+    imageUrl: userArtworkImageUrl(artwork),
   };
 }
 
@@ -335,12 +340,7 @@ export async function deleteExhibition(req, res) {
   const exhibition = await loadExhibition(req.params.id);
   assertCanEdit(req.user, exhibition);
 
-  await Promise.all([
-    Like.deleteMany({ exhibition: exhibition._id }),
-    Comment.deleteMany({ exhibition: exhibition._id }),
-    Reaction.deleteMany({ exhibition: exhibition._id }),
-  ]);
-  await exhibition.deleteOne();
+  await deleteExhibitionsWithActivity([exhibition._id]);
 
   res.status(204).end();
 }

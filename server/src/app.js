@@ -10,8 +10,10 @@ import adminRoutes from './routes/admin.js';
 import authRoutes from './routes/auth.js';
 import collectionRoutes from './routes/collection.js';
 import commentRoutes from './routes/comments.js';
+import curatorRoutes from './routes/curators.js';
 import exhibitionRoutes from './routes/exhibitions.js';
 import userArtworkRoutes from './routes/userArtworks.js';
+import userRoutes from './routes/users.js';
 
 const app = express();
 
@@ -46,6 +48,8 @@ app.use('/api/collection', collectionRoutes);
 app.use('/api/exhibitions', exhibitionRoutes);
 app.use('/api/comments', commentRoutes);
 app.use('/api/user-artworks', userArtworkRoutes);
+app.use('/api/users', userRoutes);
+app.use('/api/curators', curatorRoutes);
 app.use('/api/admin', adminRoutes);
 
 // 404 handler for unknown routes

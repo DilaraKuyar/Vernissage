@@ -1,6 +1,8 @@
 // Dialog shown over the page; it closes with Esc, the close button or a click outside the box.
 // fullScreen: the content fills the whole screen with no frame or close button of its own (the content brings
 // its own way out, e.g. the 3D room's "Exit room"); Esc still closes it. The title is then for screen readers.
+// Closing gives the focus back to what had it before (usually the button that opened the dialog). If that
+// is gone (for example the row of a deleted item), it goes to returnFocusRef when given, else to <main>.
 import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -11,6 +13,7 @@ export default function Modal({
   children,
   className = '',
   fullScreen = false,
+  returnFocusRef,
 }) {
   const titleId = useId();
   const panelRef = useRef(null);
@@ -18,8 +21,10 @@ export default function Modal({
 
   // Keep the latest onClose without re-running the effect below on every render
   const onCloseRef = useRef(onClose);
+  const returnFocusRefRef = useRef(returnFocusRef);
   useEffect(() => {
     onCloseRef.current = onClose;
+    returnFocusRefRef.current = returnFocusRef;
   });
 
   useEffect(() => {
@@ -43,7 +48,17 @@ export default function Modal({
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = oldOverflow;
-      previouslyFocused?.focus?.();
+      if (previouslyFocused?.isConnected) {
+        previouslyFocused.focus?.();
+        return;
+      }
+      // The opener was removed while the dialog was open: keep the focus inside the page
+      const fallback = returnFocusRefRef.current?.current ?? document.querySelector('main');
+      if (!fallback?.isConnected) return;
+      if (!fallback.hasAttribute('tabindex') && fallback.tabIndex < 0) {
+        fallback.setAttribute('tabindex', '-1');
+      }
+      fallback.focus({ preventScroll: true });
     };
   }, [open]);
 

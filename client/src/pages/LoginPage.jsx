@@ -7,6 +7,7 @@ import Button from '../components/ui/Button.jsx';
 import ErrorMessage from '../components/ui/ErrorMessage.jsx';
 import Input from '../components/ui/Input.jsx';
 import { useAuth } from '../hooks/useAuth.js';
+import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
 // The page that sent the user here (ProtectedRoute puts it in the router state), or the home page
 function returnPath(state) {
@@ -22,6 +23,7 @@ const NOTICES = {
 };
 
 export default function LoginPage() {
+  useDocumentTitle('Log in');
   const { user, loading, login } = useAuth();
   const location = useLocation();
   const [form, setForm] = useState({ email: '', password: '' });
