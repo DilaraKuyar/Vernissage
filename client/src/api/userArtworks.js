@@ -8,8 +8,8 @@ export async function uploadUserArtwork(formData) {
 }
 
 // Returns { items, max }
-export async function getMyArtworks() {
-  const { data } = await http.get('/user-artworks/mine');
+export async function getMyArtworks({ signal } = {}) {
+  const { data } = await http.get('/user-artworks/mine', { signal });
   return data;
 }
 

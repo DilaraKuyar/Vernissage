@@ -1,10 +1,12 @@
 // Exhibition editor (/exhibitions/new and /exhibitions/:id/edit). Only the curator and admins may open an
 // existing exhibition here; anyone else gets "Exhibition not found". The form sits on top, the artwork picker
-// on the left and the room plan on the right (stacked on phones). Artworks are dragged onto places (mouse or
-// keyboard), or tapped and then a place tapped. Saving: a new exhibition is created as a draft (POST) and the
-// address becomes /exhibitions/:id/edit; after that every save is a PATCH.
+// on the left and the room plan on the right (stacked on phones). Artworks (Met ones or the user's PhotoStudio
+// photos) are dragged onto places (mouse or keyboard), or tapped and then a place tapped. "3D preview" opens
+// the room with the editor's current state. Saving: a new exhibition is created as a draft (POST) and the
+// address becomes /exhibitions/:id/edit; after that every save is a PATCH. Leaving with unsaved changes (a
+// link in the app, reload or closing the tab) asks first.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { useBlocker, useLocation, useNavigate, useParams } from 'react-router';
 import {
   DndContext,
   DragOverlay,
@@ -17,20 +19,26 @@ import { createExhibition, updateExhibition } from '../api/exhibitions.js';
 import { getApiError } from '../api/http.js';
 import ArtworkPicker, { DragPreview } from '../components/editor/ArtworkPicker.jsx';
 import ExhibitionForm from '../components/editor/ExhibitionForm.jsx';
+import PhotoStudio from '../components/editor/PhotoStudio.jsx';
 import WallSlots from '../components/editor/WallSlots.jsx';
 import WallTextEditor from '../components/editor/WallTextEditor.jsx';
 import ExhibitionNotFound from '../components/exhibitions/ExhibitionNotFound.jsx';
+import { GalleryScene } from '../components/gallery3d/index.js';
 import Button from '../components/ui/Button.jsx';
 import ErrorMessage from '../components/ui/ErrorMessage.jsx';
+import Modal from '../components/ui/Modal.jsx';
 import Spinner from '../components/ui/Spinner.jsx';
 import { HIGHLIGHTS } from '../config/collection.js';
+import { useAuth } from '../hooks/useAuth.js';
 import { useCollectionSearch } from '../hooks/useCollectionSearch.js';
 import { useExhibition } from '../hooks/useExhibition.js';
+import { useMyArtworks } from '../hooks/useMyArtworks.js';
 import {
   MIN_ITEMS_TO_PUBLISH,
   artworkKey,
   emptyEditor,
   fromExhibition,
+  fromUserArtwork,
   placeArtwork,
   placeLabel,
   placedItems,
@@ -38,7 +46,9 @@ import {
   slotOf,
   toEditorErrors,
   toPayload,
+  toPreviewExhibition,
   validateEditor,
+  withoutUserArtwork,
 } from '../utils/editorState.js';
 
 const ARROWS = {
@@ -143,6 +153,7 @@ function SaveState({ isNew, dirty, status, children }) {
 function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { user } = useAuth();
   const [state, setState] = useState(initial);
   const [status, setStatus] = useState(initialStatus);
   const [savedPayload, setSavedPayload] = useState(() => JSON.stringify(toPayload(initial)));
@@ -153,9 +164,14 @@ function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
   const [armed, setArmed] = useState(null); // artwork waiting for a tap on a place
   const [dragged, setDragged] = useState(null); // artwork under the pointer
   const [query, setQuery] = useState('');
+  const [pickerTab, setPickerTab] = useState('collection'); // 'collection' | 'photos'
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const planRef = useRef(null);
+  const leavingAfterSave = useRef(false); // our own navigation after a save is not "leaving unsaved work"
 
   const search = useCollectionSearch(query ? { q: query } : HIGHLIGHTS);
+  const myPhotos = useMyArtworks(user?.username);
 
   const payload = useMemo(() => toPayload(state), [state]);
   const isNew = exhibitionId === null;
@@ -165,14 +181,26 @@ function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
   const published = status === 'published';
   const tooFewToPublish = count < MIN_ITEMS_TO_PUBLISH;
 
-  // Leaving the page (reload, closing the tab) with unsaved work asks first
+  // Leaving the page with unsaved work asks first: the browser's own dialog for a reload or closing the tab,
+  // ours (below) for links inside the app
   const hasWork = !isNew || count > 0 || state.title.trim() || state.description.trim();
+  const unsaved = Boolean(dirty && hasWork);
   useEffect(() => {
-    if (!dirty || !hasWork) return undefined;
-    const warn = (event) => event.preventDefault();
+    if (!unsaved) return undefined;
+    const warn = (event) => {
+      event.preventDefault();
+      event.returnValue = ''; // older browsers show the dialog only with this
+    };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty, hasWork]);
+  }, [unsaved]);
+  const blocker = useBlocker(
+    useCallback(
+      ({ currentLocation, nextLocation }) =>
+        unsaved && !leavingAfterSave.current && currentLocation.pathname !== nextLocation.pathname,
+      [unsaved]
+    )
+  );
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -226,6 +254,28 @@ function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
     setErrors(({ [`wallText.${slot}`]: _removed, ...rest }) => rest);
   }
 
+  // A photo saved in PhotoStudio waits for a tap on a place (it can also be dragged from My photos)
+  function handlePhotoSaved(saved) {
+    const artwork = fromUserArtwork(saved, user?.username);
+    setStudioOpen(false);
+    myPhotos.add(artwork);
+    setPickerTab('photos');
+    setSelectedSlot(null);
+    setArmed(artwork);
+  }
+
+  // The server also takes the photo off every exhibition's walls, so it leaves this one and its saved state
+  async function handleDeletePhoto(artwork) {
+    await myPhotos.remove(artwork.userArtworkId);
+    const key = artworkKey(artwork);
+    const slot = slotOf(state.items, key);
+    if (slot !== null) setState((old) => ({ ...old, items: removeItem(old.items, slot) }));
+    setSavedPayload((old) =>
+      JSON.stringify(withoutUserArtwork(JSON.parse(old), artwork.userArtworkId))
+    );
+    if (armed && artworkKey(armed) === key) setArmed(null);
+  }
+
   function handleDragEnd({ active, over }) {
     setDragged(null);
     if (over) hang(active.data.current.artwork, over.data.current.slot);
@@ -261,6 +311,7 @@ function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
             notice = `Saved as a draft, but the last step failed: ${getApiError(err).message}`;
           }
         }
+        leavingAfterSave.current = true;
         if (nextStatus === 'published' && !notice) navigate(`/exhibitions/${created._id}`);
         else navigate(`/exhibitions/${created._id}/edit`, { replace: true, state: { notice } });
         return;
@@ -271,6 +322,7 @@ function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
         nextStatus ? { ...payload, status: nextStatus } : payload
       );
       if (nextStatus === 'published') {
+        leavingAfterSave.current = true;
         navigate(`/exhibitions/${exhibitionId}`);
         return;
       }
@@ -313,6 +365,17 @@ function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
             {isNew ? 'New exhibition' : 'Edit exhibition'}
           </h1>
           <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setPreviewOpen(true)}
+              disabled={count === 0}
+              title={count === 0 ? 'Place an artwork to preview the room' : undefined}
+            >
+              {/* Shorter labels on phones keep the buttons on one row */}
+              <span className="sm:hidden">Preview</span>
+              <span className="hidden sm:inline">3D preview</span>
+            </Button>
             {!isNew && (
               <Button variant="ghost" size="sm" to={`/exhibitions/${exhibitionId}`}>
                 View
@@ -326,7 +389,14 @@ function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
               disabled={Boolean(busy) || (published && tooFewToPublish)}
               aria-describedby={publishHint ? 'editor-publish-hint' : undefined}
             >
-              {published ? 'Save changes' : 'Save draft'}
+              {published ? (
+                <>
+                  <span className="sm:hidden">Save</span>
+                  <span className="hidden sm:inline">Save changes</span>
+                </>
+              ) : (
+                'Save draft'
+              )}
             </Button>
             {published ? (
               <Button
@@ -385,9 +455,20 @@ function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
           </h2>
           <ArtworkPicker
             search={{ ...search, query, onSearch: setQuery }}
+            photos={{
+              items: myPhotos.items,
+              max: myPhotos.max,
+              loading: myPhotos.loading,
+              error: myPhotos.error,
+              onRetry: myPhotos.reload,
+            }}
+            tab={pickerTab}
+            onTabChange={setPickerTab}
             slotOfKey={slotOfKey}
             armedKey={armed ? artworkKey(armed) : null}
             onPick={handlePick}
+            onUpload={() => setStudioOpen(true)}
+            onDeletePhoto={handleDeletePhoto}
           />
         </section>
 
@@ -444,6 +525,43 @@ function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
           </div>
         </div>
       )}
+
+      <PhotoStudio
+        open={studioOpen}
+        onClose={() => setStudioOpen(false)}
+        onSave={handlePhotoSaved}
+        saveLabel="Save and hang"
+      />
+
+      <Modal open={previewOpen} onClose={() => setPreviewOpen(false)} title="3D preview" fullScreen>
+        {previewOpen && (
+          <GalleryScene
+            exhibition={toPreviewExhibition(state, {
+              id: exhibitionId ?? 'preview',
+              username: user?.username,
+            })}
+            onExit={() => setPreviewOpen(false)}
+          />
+        )}
+      </Modal>
+
+      <Modal
+        open={blocker.state === 'blocked'}
+        onClose={() => blocker.reset?.()}
+        title="Leave without saving?"
+      >
+        <p className="text-ink-soft">
+          This exhibition has changes that are not saved yet. If you leave now, they will be lost.
+        </p>
+        <div className="mt-6 flex flex-wrap justify-end gap-3">
+          <Button variant="secondary" onClick={() => blocker.reset?.()}>
+            Stay and keep editing
+          </Button>
+          <Button variant="danger" onClick={() => blocker.proceed?.()}>
+            Leave without saving
+          </Button>
+        </div>
+      </Modal>
 
       <DragOverlay dropAnimation={null}>
         {dragged ? <DragPreview artwork={dragged} /> : null}

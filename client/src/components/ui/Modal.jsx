@@ -1,8 +1,17 @@
 // Dialog shown over the page; it closes with Esc, the close button or a click outside the box.
+// fullScreen: the content fills the whole screen with no frame or close button of its own (the content brings
+// its own way out, e.g. the 3D room's "Exit room"); Esc still closes it. The title is then for screen readers.
 import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
-export default function Modal({ open, onClose, title, children, className = '' }) {
+export default function Modal({
+  open,
+  onClose,
+  title,
+  children,
+  className = '',
+  fullScreen = false,
+}) {
   const titleId = useId();
   const panelRef = useRef(null);
   const pressStartedOutside = useRef(false);
@@ -47,6 +56,27 @@ export default function Modal({ open, onClose, title, children, className = '' }
   }
   function handleBackdropClick(event) {
     if (pressStartedOutside.current && event.target === event.currentTarget) onClose?.();
+  }
+
+  if (fullScreen) {
+    return createPortal(
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
+        tabIndex={-1}
+        className={`fixed inset-0 z-50 h-dvh w-full bg-ink outline-none ${className}`}
+      >
+        {title && (
+          <h2 id={titleId} className="sr-only">
+            {title}
+          </h2>
+        )}
+        {children}
+      </div>,
+      document.body
+    );
   }
 
   return createPortal(

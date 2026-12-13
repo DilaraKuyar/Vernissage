@@ -27,6 +27,28 @@ export function fromExhibition(exhibition) {
   };
 }
 
+// A PhotoStudio artwork (POST /user-artworks or GET /user-artworks/mine) as the editor's artwork summary,
+// the same shape the exhibition detail uses for it (the artist is the curator's username).
+export function fromUserArtwork(artwork, username = '') {
+  const id = String(artwork.id ?? artwork._id);
+  return {
+    source: 'user',
+    itemKey: `user:${id}`,
+    userArtworkId: id,
+    title: artwork.title,
+    artist: username,
+    imageUrl: artwork.imageUrl ?? `/api/user-artworks/${id}/image`,
+  };
+}
+
+// Drops a deleted user artwork from a request body (the server removes it from exhibitions itself)
+export function withoutUserArtwork(payload, userArtworkId) {
+  return {
+    ...payload,
+    items: payload.items.filter((item) => String(item.userArtworkId) !== String(userArtworkId)),
+  };
+}
+
 export function artworkKey(artwork) {
   return (
     artwork.itemKey ?? `${artwork.source ?? 'met'}:${artwork.metObjectId ?? artwork.userArtworkId}`
@@ -160,3 +182,22 @@ export const SLOTS_BY_WALL = ['north', 'east', 'south', 'west'].reduce((byWall, 
   byWall[wall] = SLOTS.filter((slot) => wallOf(slot) === wall);
   return byWall;
 }, {});
+
+// The editor's current state (unsaved changes included) in the shape GalleryScene expects, for the 3D preview.
+// Nobody has reacted in a preview, so every count is 0.
+export function toPreviewExhibition(state, { id = 'preview', username = '' } = {}) {
+  return {
+    _id: id,
+    title: state.title.trim() || 'Untitled exhibition',
+    description: state.description.trim(),
+    roomTheme: state.roomTheme,
+    owner: { username },
+    items: placedItems(state.items).map(({ slot, artwork, wallText }) => ({
+      slot,
+      wallText: wallText.trim(),
+      artwork,
+      reactions: { moving: 0, surprising: 0, thoughtful: 0 },
+      myReaction: null,
+    })),
+  };
+}

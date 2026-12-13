@@ -1,13 +1,19 @@
-// Left side of the editor: search the Met collection (B's SearchBar and ArtworkGrid, with the "incomplete" note)
-// and pick artworks. Cards can be dragged onto a place of the room plan, or tapped and then a place tapped
-// (the way to do it on phones). An artwork already in the room is marked with its place: picking it moves it.
-// The page runs the search (useCollectionSearch) and passes the results in.
+// Left side of the editor, in two tabs: "Collection" searches the Met (B's SearchBar and ArtworkGrid, with the
+// "incomplete" note) and "My photos" lists the user's PhotoStudio artworks, each with a delete button that asks
+// first. "Upload your own photo" opens PhotoStudio (the page owns it). Cards can be dragged onto a place of the
+// room plan, or tapped and then a place tapped (the way to do it on phones). An artwork already in the room is
+// marked with its place: picking it moves it. The page loads the data and passes it in.
+import { useId, useState } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import { apiAssetUrl } from '../../api/collection.js';
+import { getApiError } from '../../api/http.js';
 import { artworkKey, placeLabel } from '../../utils/editorState.js';
 import ArtworkGrid from '../collection/ArtworkGrid.jsx';
 import SearchBar from '../collection/SearchBar.jsx';
 import Button from '../ui/Button.jsx';
+import ErrorMessage from '../ui/ErrorMessage.jsx';
+import Modal from '../ui/Modal.jsx';
+import Spinner from '../ui/Spinner.jsx';
 
 // placedSlot: the place it hangs on (null if not in the room); armed: it waits for a tap on a place.
 function PickerCard({ artwork, placedSlot, armed, onPick }) {
@@ -71,14 +77,11 @@ export function DragPreview({ artwork }) {
   );
 }
 
-// search: what useCollectionSearch returns, plus query and onSearch. slotOfKey(itemKey): place or null.
-// armedKey: itemKey of the artwork waiting for a tap on a place.
-export default function ArtworkPicker({ search, slotOfKey, armedKey, onPick }) {
+function CollectionTab({ search, renderCard }) {
   const { query, onSearch, items, total, incomplete, loading, loadingMore, error, hasMore } =
     search;
-
   return (
-    <div>
+    <>
       <SearchBar
         value={query}
         onSearch={onSearch}
@@ -90,7 +93,7 @@ export default function ArtworkPicker({ search, slotOfKey, armedKey, onPick }) {
           ? 'Highlights from the collection'
           : !loading && !error && `About ${total.toLocaleString()} results for “${query}”`}
       </p>
-      <div className="lg:max-h-[calc(100dvh-16rem)] lg:overflow-y-auto lg:pr-1">
+      <div className="lg:max-h-[calc(100dvh-20rem)] lg:overflow-y-auto lg:pr-1">
         <ArtworkGrid
           artworks={items}
           loading={loading}
@@ -98,17 +101,7 @@ export default function ArtworkPicker({ search, slotOfKey, armedKey, onPick }) {
           onRetry={search.retry}
           incomplete={incomplete}
           columns="grid-cols-2 sm:grid-cols-3"
-          renderCard={(artwork) => {
-            const key = artworkKey(artwork);
-            return (
-              <PickerCard
-                artwork={artwork}
-                placedSlot={slotOfKey(key)}
-                armed={armedKey === key}
-                onPick={onPick}
-              />
-            );
-          }}
+          renderCard={renderCard}
         />
         {hasMore && !loading && !error && (
           <div className="mt-6 text-center">
@@ -118,6 +111,213 @@ export default function ArtworkPicker({ search, slotOfKey, armedKey, onPick }) {
           </div>
         )}
       </div>
+    </>
+  );
+}
+
+function PhotosTab({ photos, renderCard, onAskDelete, onUpload }) {
+  const { items, max, loading, error, onRetry } = photos;
+  if (loading && items.length === 0) return <Spinner label="Loading your photos…" />;
+  if (error) return <ErrorMessage message={error} onRetry={onRetry} />;
+  if (items.length === 0) {
+    return (
+      <div className="rounded-xl border border-dashed border-ink/20 px-4 py-10 text-center">
+        <p className="font-serif text-xl text-ink">No photos yet</p>
+        <p className="mt-1 text-sm text-ink-soft">
+          Turn a photo of yours into a painting and hang it in your room.
+        </p>
+        <Button variant="secondary" size="sm" className="mt-4" onClick={onUpload}>
+          Upload your own photo
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <>
+      <p className="mb-3 text-sm text-ink-soft">
+        {items.length} of {max} photos
+      </p>
+      <div className="lg:max-h-[calc(100dvh-20rem)] lg:overflow-y-auto lg:pr-1">
+        <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+          {items.map((artwork) => (
+            <li key={artwork.userArtworkId} className="relative">
+              {renderCard(artwork)}
+              <button
+                type="button"
+                onClick={() => onAskDelete(artwork)}
+                aria-label={`Delete “${artwork.title || 'Untitled'}”`}
+                className="absolute top-1.5 right-1.5 rounded-full bg-cream/90 p-1.5 text-red-700 shadow-sm hover:bg-cream focus-visible:outline-2 focus-visible:outline-brass"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  className="size-4"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+                </svg>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </>
+  );
+}
+
+const TABS = [
+  { id: 'collection', label: 'Collection' },
+  { id: 'photos', label: 'My photos' },
+];
+
+// search: what useCollectionSearch returns, plus query and onSearch.
+// photos: { items (editor artworks), max, loading, error, onRetry } for the user's PhotoStudio artworks.
+// tab / onTabChange: 'collection' | 'photos'. slotOfKey(itemKey): place or null.
+// armedKey: itemKey of the artwork waiting for a tap on a place. onPick(artwork): a card was tapped.
+// onUpload(): open PhotoStudio. onDeletePhoto(artwork): Promise, deletes a user artwork.
+export default function ArtworkPicker({
+  search,
+  photos,
+  tab,
+  onTabChange,
+  slotOfKey,
+  armedKey,
+  onPick,
+  onUpload,
+  onDeletePhoto,
+}) {
+  const baseId = useId();
+  const [toDelete, setToDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const full = !photos.loading && !photos.error && photos.items.length >= photos.max;
+
+  const renderCard = (artwork) => {
+    const key = artworkKey(artwork);
+    return (
+      <PickerCard
+        artwork={artwork}
+        placedSlot={slotOfKey(key)}
+        armed={armedKey === key}
+        onPick={onPick}
+      />
+    );
+  };
+
+  function closeDialog() {
+    if (deleting) return;
+    setToDelete(null);
+    setDeleteError('');
+  }
+
+  async function confirmDelete() {
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await onDeletePhoto(toDelete);
+      setToDelete(null);
+    } catch (err) {
+      setDeleteError(getApiError(err).message);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  // Left and right arrows move between the tabs
+  function handleTabKey(event) {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const index = TABS.findIndex((t) => t.id === tab);
+    const next = TABS[(index + step + TABS.length) % TABS.length];
+    onTabChange(next.id);
+    document.getElementById(`${baseId}-${next.id}-tab`)?.focus();
+  }
+
+  return (
+    <div>
+      <div className="mb-4">
+        <Button
+          variant="secondary"
+          onClick={onUpload}
+          disabled={full}
+          aria-describedby={full ? `${baseId}-limit` : undefined}
+          className="w-full sm:w-auto"
+        >
+          Upload your own photo
+        </Button>
+        {full && (
+          <p id={`${baseId}-limit`} className="mt-2 text-sm text-ink-soft">
+            You have {photos.max} of {photos.max} photos, the most you can keep. Delete one in My
+            photos to upload a new one.
+          </p>
+        )}
+      </div>
+
+      <div
+        role="tablist"
+        aria-label="Where to pick artworks from"
+        className="mb-4 flex gap-1 border-b border-ink/15"
+      >
+        {TABS.map(({ id, label }) => {
+          const selected = tab === id;
+          return (
+            <button
+              key={id}
+              id={`${baseId}-${id}-tab`}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls={`${baseId}-${id}-panel`}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => onTabChange(id)}
+              onKeyDown={handleTabKey}
+              className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brass ${
+                selected ? 'border-ink text-ink' : 'border-transparent text-ink-soft hover:text-ink'
+              }`}
+            >
+              {label}
+              {id === 'photos' && !photos.loading && !photos.error && (
+                <span className="ml-1.5 text-xs text-ink-soft">{photos.items.length}</span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      <div id={`${baseId}-${tab}-panel`} role="tabpanel" aria-labelledby={`${baseId}-${tab}-tab`}>
+        {tab === 'photos' ? (
+          <PhotosTab
+            photos={photos}
+            renderCard={renderCard}
+            onAskDelete={setToDelete}
+            onUpload={onUpload}
+          />
+        ) : (
+          <CollectionTab search={search} renderCard={renderCard} />
+        )}
+      </div>
+
+      <Modal open={Boolean(toDelete)} onClose={closeDialog} title="Delete this photo?">
+        <p className="text-ink-soft">
+          “<span className="font-medium text-ink">{toDelete?.title}</span>” will be deleted and
+          taken off the walls of every exhibition it hangs in, together with its reactions. This
+          cannot be undone.
+        </p>
+        <ErrorMessage message={deleteError} className="mt-4" />
+        <div className="mt-6 flex flex-wrap justify-end gap-3">
+          <Button variant="secondary" onClick={closeDialog} disabled={deleting}>
+            Cancel
+          </Button>
+          <Button variant="danger" onClick={confirmDelete} loading={deleting}>
+            Delete photo
+          </Button>
+        </div>
+      </Modal>
     </div>
   );
 }

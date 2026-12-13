@@ -1,5 +1,5 @@
 // Top of the editor: title, the curator's text, the room theme and the cover artwork (one of the Met artworks
-// on the walls; without a choice the server uses the first one). Limits are the server's (utils/editorState.js).
+// on the walls, never a user's photo; without a choice the server uses the first Met one). Limits are the server's (utils/editorState.js).
 import { useId } from 'react';
 import { apiAssetUrl } from '../../api/collection.js';
 import { THEMES } from '../../config/galleryThemes.js';
@@ -23,6 +23,7 @@ export default function ExhibitionForm({ values, coverOptions, errors, onChange 
   const descriptionErrorId = useId();
   const themeErrorId = useId();
   const coverId = useId();
+  const coverHintId = useId();
   const coverErrorId = useId();
 
   const chosenCover = coverOptions.find(
@@ -125,13 +126,15 @@ export default function ExhibitionForm({ values, coverOptions, errors, onChange 
               }
               disabled={coverOptions.length === 0}
               aria-invalid={errors.coverMetObjectId ? true : undefined}
-              aria-describedby={errors.coverMetObjectId ? coverErrorId : undefined}
+              aria-describedby={[coverHintId, errors.coverMetObjectId && coverErrorId]
+                .filter(Boolean)
+                .join(' ')}
               className="block w-full min-w-0 rounded-lg border border-ink/20 bg-cream px-3 py-2 text-base text-ink focus:border-brass focus:outline-2 focus:outline-brass disabled:opacity-60"
             >
               <option value="">
                 {coverOptions.length === 0
-                  ? 'Add an artwork first'
-                  : 'First artwork in the room (default)'}
+                  ? 'Add a Met artwork first'
+                  : 'First Met artwork in the room (default)'}
               </option>
               {coverOptions.map(({ slot, artwork }) => (
                 <option key={artwork.metObjectId} value={artwork.metObjectId}>
@@ -140,6 +143,9 @@ export default function ExhibitionForm({ values, coverOptions, errors, onChange 
               ))}
             </select>
           </div>
+          <p id={coverHintId} className="mt-1 text-xs text-ink-soft">
+            Only artworks from the Met collection can be the cover, not your own photos.
+          </p>
           <FieldError id={coverErrorId} message={errors.coverMetObjectId} />
         </div>
       </div>
