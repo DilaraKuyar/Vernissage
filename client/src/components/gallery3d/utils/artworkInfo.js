@@ -8,7 +8,7 @@ export function isUserArtwork(artwork) {
 
 // The API returns image paths like "/api/collection/image/436535?size=small". In production the backend
 // lives on another host (Render), so those paths are prefixed with the origin of VITE_API_URL.
-// Other URLs (absolute ones, or the dev-only "/met-images/..." proxy paths) are returned unchanged.
+// Other URLs (absolute ones, blob: or data: URLs) are returned unchanged.
 export function resolveImageUrl(url) {
   if (!url || !url.startsWith('/api/')) return url;
   const apiUrl = import.meta.env.VITE_API_URL;
