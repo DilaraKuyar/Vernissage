@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Vernissage: a brass serif "V" in a thin frame on ink (the site's colors) -->
+  <rect width="64" height="64" rx="14" fill="#1f1a16"/>
+  <rect x="6" y="6" width="52" height="52" rx="9" fill="none" stroke="#a07d45" stroke-opacity=".5" stroke-width="1.5"/>
+  <g fill="#a07d45">
+    <path d="M16.5 18h7.4l9.3 23.6L42.2 18h3.4L34.3 48h-3.4z"/>
+    <rect x="12.5" y="15.6" width="15" height="2.8" rx=".6"/>
+    <rect x="37.6" y="15.6" width="11.6" height="2.8" rx=".6"/>
+  </g>
+</svg>
