@@ -1,6 +1,7 @@
 // PhotoStudio: a modal that turns the user's photo into an oil painting in the style of a Met painting.
 // Everything happens in the browser, in a Web Worker (color transfer + Kuwahara filter + canvas grain).
-// Only the finished JPEG is sent to the server.
+// Only the finished JPEG is sent to the server. A photo can be chosen with the file picker or dropped
+// onto the photo area; both go through the same type and size checks.
 //
 // How to use it (D's editor or ArtworkPage):
 //   <PhotoStudio open={open} onClose={() => setOpen(false)} onSave={(artwork) => ...} />
@@ -219,6 +220,10 @@ export default function PhotoStudio({
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(''); // '', 'preview' or 'saving'
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState(''); // e.g. "several files dropped, we used the first"
+  const [dragOver, setDragOver] = useState(false);
+  const dragDepth = useRef(0); // dragenter/dragleave also fire for child elements
+  const saving = busy === 'saving';
 
   // initialStyle can be a new object on every render, so we only watch its id
   const initialStyleRef = useRef(initialStyle);
@@ -240,6 +245,9 @@ export default function PhotoStudio({
     setShowSearch(false);
     setTitle('');
     setError('');
+    setNotice('');
+    setDragOver(false);
+    dragDepth.current = 0;
     setBusy('');
   }, [open, initialStyleId]);
 
@@ -309,10 +317,8 @@ export default function PhotoStudio({
     };
   }, [open, photoPreview, styleData, options, paint]);
 
-  async function handleFile(event) {
-    const file = event.target.files?.[0];
-    event.target.value = ''; // so the same file can be chosen again
-    if (!file) return;
+  // The same checks for a chosen and a dropped file
+  async function acceptFile(file) {
     setError('');
     if (!ACCEPTED_TYPES.includes(file.type)) {
       setError('Please choose a JPG, PNG or WebP photo.');
@@ -332,6 +338,47 @@ export default function PhotoStudio({
     } catch {
       setError('This photo could not be opened. Please try another one.');
     }
+  }
+
+  function handleFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = ''; // so the same file can be chosen again
+    setNotice('');
+    if (file) acceptFile(file);
+  }
+
+  // Drag and drop: only drags that carry files light up the area (not text or images from the page)
+  const carriesFiles = (event) => Array.from(event.dataTransfer?.types ?? []).includes('Files');
+
+  function handleDragEnter(event) {
+    if (!carriesFiles(event) || saving) return;
+    event.preventDefault();
+    dragDepth.current += 1;
+    setDragOver(true);
+  }
+
+  function handleDragOver(event) {
+    if (!carriesFiles(event) || saving) return;
+    event.preventDefault(); // allows the drop
+    event.dataTransfer.dropEffect = 'copy';
+  }
+
+  function handleDragLeave(event) {
+    if (!carriesFiles(event)) return;
+    dragDepth.current = Math.max(0, dragDepth.current - 1);
+    if (dragDepth.current === 0) setDragOver(false);
+  }
+
+  function handleDrop(event) {
+    if (!carriesFiles(event)) return;
+    event.preventDefault(); // otherwise the browser opens the file and leaves the page
+    dragDepth.current = 0;
+    setDragOver(false);
+    if (saving) return;
+    const files = Array.from(event.dataTransfer.files);
+    if (files.length === 0) return;
+    setNotice(files.length > 1 ? 'You dropped several files; we used the first one.' : '');
+    acceptFile(files[0]);
   }
 
   function pickStyle(artwork) {
@@ -386,8 +433,6 @@ export default function PhotoStudio({
 
   if (!open) return null;
 
-  const saving = busy === 'saving';
-
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-2 sm:p-4"
@@ -422,7 +467,15 @@ export default function PhotoStudio({
         <div className="grid gap-6 md:grid-cols-[3fr_2fr]">
           {/* Preview with before / after */}
           <div>
-            <div className="relative flex min-h-72 items-center justify-center overflow-hidden rounded-xl bg-neutral-100">
+            <div
+              onDragEnter={handleDragEnter}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              className={`relative flex min-h-72 items-center justify-center overflow-hidden rounded-xl border-2 border-dashed transition-colors ${
+                dragOver ? 'border-brass bg-brass/10' : 'border-transparent bg-neutral-100'
+              }`}
+            >
               {photoPreview ? (
                 <>
                   <canvas
@@ -437,9 +490,12 @@ export default function PhotoStudio({
                   />
                 </>
               ) : (
-                <label className="flex cursor-pointer flex-col items-center gap-2 p-8 text-center text-neutral-600">
-                  <span className="text-4xl">🖼️</span>
+                <label className="flex cursor-pointer flex-col items-center gap-2 rounded-lg p-8 text-center text-neutral-600 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brass">
+                  <span className="text-4xl" aria-hidden="true">
+                    🖼️
+                  </span>
                   <span className="font-medium">Choose a photo</span>
+                  <span className="text-sm">or drag and drop it here</span>
                   <span className="text-xs">JPG, PNG or WebP, up to 10 MB</span>
                   <input
                     type="file"
@@ -448,6 +504,14 @@ export default function PhotoStudio({
                     className="sr-only"
                   />
                 </label>
+              )}
+              {dragOver && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-cream/85"
+                >
+                  <p className="font-serif text-2xl text-ink">Drop your photo here</p>
+                </div>
               )}
               {busy && (
                 <div className="absolute right-3 top-3 rounded-full bg-white/90 px-3 py-1 text-xs text-neutral-700 shadow">
@@ -474,7 +538,7 @@ export default function PhotoStudio({
                     After
                   </button>
                 </div>
-                <label className="cursor-pointer text-neutral-600 underline">
+                <label className="cursor-pointer rounded text-neutral-600 underline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brass">
                   Change photo
                   <input
                     type="file"
@@ -486,6 +550,11 @@ export default function PhotoStudio({
               </div>
             )}
             {photoName && <p className="mt-1 truncate text-xs text-neutral-400">{photoName}</p>}
+            {notice && (
+              <p role="status" className="mt-2 text-sm text-ink-soft">
+                {notice}
+              </p>
+            )}
 
             <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">
               Everyone can see the photos in a published exhibition. If there are people in your

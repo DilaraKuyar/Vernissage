@@ -11,6 +11,7 @@ import ArtworkPage from './pages/ArtworkPage.jsx';
 import CollectionPage from './pages/CollectionPage.jsx';
 import EditorPage from './pages/EditorPage.jsx';
 import ExhibitionPage from './pages/ExhibitionPage.jsx';
+import { usePreventFileDrop } from './hooks/usePreventFileDrop.js';
 import ExplorePage from './pages/ExplorePage.jsx';
 import HomePage from './pages/HomePage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
@@ -21,6 +22,7 @@ import RegisterPage from './pages/RegisterPage.jsx';
 
 function Layout() {
   const { pathname } = useLocation();
+  usePreventFileDrop();
 
   // A new page starts at the top (the router keeps the old scroll position otherwise)
   useEffect(() => {
