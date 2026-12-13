@@ -67,19 +67,23 @@ async function publish(token, id) {
     .send({ status: 'published' });
 }
 
+// Empties every collection but keeps them and their indexes.
+// The test database user may not drop the database, so dropDatabase is not used.
+async function clearDatabase() {
+  const collections = await mongoose.connection.db.collections();
+  await Promise.all(collections.map((c) => c.deleteMany({})));
+}
+
 describe.skipIf(!TEST_URI)('Vernissage API', () => {
   beforeAll(async () => {
     await mongoose.connect(TEST_URI);
     await mongoose.connection.syncIndexes();
   });
 
-  beforeEach(async () => {
-    const collections = await mongoose.connection.db.collections();
-    await Promise.all(collections.map((c) => c.deleteMany({})));
-  });
+  beforeEach(clearDatabase);
 
   afterAll(async () => {
-    await mongoose.connection.dropDatabase();
+    await clearDatabase();
     await mongoose.disconnect();
   });
 
