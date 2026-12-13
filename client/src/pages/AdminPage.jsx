@@ -22,11 +22,38 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
 const PAGE_SIZE = 10;
 
+// value undefined: the stats are still loading (a grey bar in place of the number)
 function StatCard({ label, value }) {
   return (
     <div className="rounded-xl border border-neutral-200 bg-white p-4">
       <p className="text-xs uppercase tracking-wide text-neutral-500">{label}</p>
-      <p className="mt-1 font-serif text-3xl text-neutral-900">{value ?? '–'}</p>
+      {value === undefined ? (
+        <div className="mt-2 h-8 w-12 animate-pulse rounded bg-neutral-200" aria-hidden="true" />
+      ) : (
+        <p className="mt-1 font-serif text-3xl text-neutral-900">{value}</p>
+      )}
+    </div>
+  );
+}
+
+// Grey rows in place of a table while it loads
+function TableSkeleton({ label, columns }) {
+  return (
+    <div className="rounded-xl border border-neutral-200" aria-busy="true">
+      <span className="sr-only" role="status">
+        {label}
+      </span>
+      {[0, 1, 2].map((row) => (
+        <div
+          key={row}
+          className="flex animate-pulse gap-4 border-t border-neutral-100 px-3 py-3 first:border-t-0"
+          aria-hidden="true"
+        >
+          {Array.from({ length: columns }, (_, col) => (
+            <div key={col} className="h-4 flex-1 rounded bg-neutral-200" />
+          ))}
+        </div>
+      ))}
     </div>
   );
 }
@@ -237,7 +264,15 @@ export default function AdminPage() {
         {statsError ? (
           <ErrorBox text={statsError} onRetry={loadStats} />
         ) : (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          <div
+            className="grid grid-cols-2 gap-3 sm:grid-cols-5"
+            aria-busy={stats ? undefined : true}
+          >
+            {!stats && (
+              <span className="sr-only" role="status">
+                Loading the numbers…
+              </span>
+            )}
             <StatCard label="Users" value={stats?.users} />
             <StatCard label="Exhibitions" value={stats?.exhibitions} />
             <StatCard label="Published" value={stats?.published} />
@@ -267,7 +302,7 @@ export default function AdminPage() {
         {usersError ? (
           <ErrorBox text={usersError} onRetry={loadUsers} />
         ) : usersLoading ? (
-          <p className="text-neutral-500">Loading…</p>
+          <TableSkeleton label="Loading users…" columns={4} />
         ) : users.items.length === 0 ? (
           <p className="text-neutral-500">No users found.</p>
         ) : (
@@ -334,7 +369,7 @@ export default function AdminPage() {
         {exError ? (
           <ErrorBox text={exError} onRetry={loadExhibitions} />
         ) : exLoading ? (
-          <p className="text-neutral-500">Loading…</p>
+          <TableSkeleton label="Loading exhibitions…" columns={4} />
         ) : exhibitions.items.length === 0 ? (
           <p className="text-neutral-500">No published exhibitions yet.</p>
         ) : (

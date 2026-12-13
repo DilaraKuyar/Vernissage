@@ -24,6 +24,38 @@ function Detail({ label, value }) {
   );
 }
 
+// Grey shapes in the page's own layout (picture, title, artist, details, buttons) while the artwork loads
+function ArtworkSkeleton() {
+  return (
+    <main
+      className="mx-auto grid max-w-6xl animate-pulse gap-8 px-4 py-8 lg:grid-cols-[3fr_2fr]"
+      aria-busy="true"
+    >
+      <span className="sr-only" role="status">
+        Loading the artwork…
+      </span>
+      <div className="aspect-4/5 max-h-[75vh] w-full rounded-xl bg-cream-dark" />
+      <div aria-hidden="true">
+        <div className="h-3 w-24 rounded bg-cream-dark" />
+        <div className="mt-4 h-9 w-4/5 rounded bg-cream-dark" />
+        <div className="mt-3 h-5 w-1/2 rounded bg-cream-dark" />
+        <div className="mt-8 space-y-4">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="space-y-1.5">
+              <div className="h-3 w-20 rounded bg-cream-dark" />
+              <div className="h-4 w-2/3 rounded bg-cream-dark" />
+            </div>
+          ))}
+        </div>
+        <div className="mt-8 flex flex-wrap gap-3">
+          <div className="h-10 w-44 rounded-lg bg-cream-dark" />
+          <div className="h-10 w-52 rounded-lg bg-cream-dark" />
+        </div>
+      </div>
+    </main>
+  );
+}
+
 export default function ArtworkPage() {
   const { metObjectId } = useParams();
   const [artwork, setArtwork] = useState(null);
@@ -120,11 +152,7 @@ export default function ArtworkPage() {
     );
   }
 
-  if (!artwork) {
-    return (
-      <main className="mx-auto max-w-6xl animate-pulse px-4 py-8 text-neutral-500">Loading…</main>
-    );
-  }
+  if (!artwork) return <ArtworkSkeleton />;
 
   return (
     <main className="mx-auto grid max-w-6xl gap-8 px-4 py-8 lg:grid-cols-[3fr_2fr]">
