@@ -25,6 +25,22 @@ vi.mock('../services/metService.js', () => {
   };
 });
 
+// Mock DNS so the email domain check never uses the internet: every domain has a mail server except
+// the ones in NO_MAIL_DOMAINS (as if they did not exist)
+const NO_MAIL_DOMAINS = new Set(['no-mail.invalid']);
+vi.mock('node:dns/promises', () => {
+  const missing = () => Object.assign(new Error('not found'), { code: 'ENOTFOUND' });
+  const resolveMx = vi.fn(async (domain) => {
+    if (NO_MAIL_DOMAINS.has(domain)) throw missing();
+    return [{ exchange: `mx.${domain}`, priority: 10 }];
+  });
+  const resolve4 = vi.fn(async () => {
+    throw missing();
+  });
+  const resolve6 = resolve4;
+  return { default: { resolveMx, resolve4, resolve6 }, resolveMx, resolve4, resolve6 };
+});
+
 const { default: app } = await import('../app.js');
 const { User } = await import('../models/User.js');
 
@@ -107,6 +123,31 @@ describe.skipIf(!TEST_URI)('Vernissage API', () => {
         .send({ username: 'ayse', email: 'ayse@test.dev', password: '123' });
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    });
+
+    it('accepts an email whose domain has a mail server and stores it trimmed, in lower case', async () => {
+      const res = await request(app)
+        .post('/api/auth/register')
+        .send({ username: 'mehmet', email: '  Mehmet@Mail.Example ', password: 'password123' });
+      expect(res.status).toBe(201);
+      expect(res.body.user.email).toBe('mehmet@mail.example');
+
+      const login = await request(app)
+        .post('/api/auth/login')
+        .send({ email: ' MEHMET@mail.example', password: 'password123' });
+      expect(login.status).toBe(200);
+    });
+
+    it('rejects an email whose domain takes no mail (400, email field error)', async () => {
+      const res = await request(app)
+        .post('/api/auth/register')
+        .send({ username: 'nomail', email: 'someone@no-mail.invalid', password: 'password123' });
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      expect(res.body.error.details).toEqual([
+        { path: 'email', message: "This email domain doesn't seem to accept mail." },
+      ]);
+      expect(await User.countDocuments({ username: 'nomail' })).toBe(0);
     });
 
     it('rejects a wrong password (401) and never returns passwordHash', async () => {
