@@ -48,7 +48,7 @@ export async function updateUserRole(req, res) {
   const user = await User.findByIdAndUpdate(
     req.params.id,
     { role: req.body.role },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
   if (!user) throw new ApiError(404, 'NOT_FOUND', 'User not found');
   res.json(user);

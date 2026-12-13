@@ -17,13 +17,13 @@ const itemSchema = z
     // Each item must point to exactly one artwork
     if (item.source === 'met' && (!item.metObjectId || item.userArtworkId)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'A met item needs metObjectId only',
       });
     }
     if (item.source === 'user' && (!item.userArtworkId || item.metObjectId)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'A user item needs userArtworkId only',
       });
     }
@@ -37,12 +37,12 @@ const itemsSchema = z
     const works = new Set();
     for (const item of items) {
       if (slots.has(item.slot)) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Slot ${item.slot} is used twice` });
+        ctx.addIssue({ code: 'custom', message: `Slot ${item.slot} is used twice` });
       }
       slots.add(item.slot);
       const key = item.source === 'met' ? `met:${item.metObjectId}` : `user:${item.userArtworkId}`;
       if (works.has(key)) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Artwork ${key} is used twice` });
+        ctx.addIssue({ code: 'custom', message: `Artwork ${key} is used twice` });
       }
       works.add(key);
     }
