@@ -38,10 +38,11 @@
  *   closes. Pages do not need it (the dev page uses it to simulate visitors); ExhibitionPage can leave it out.
  *
  * Notes
- * - Fills its parent (h-full w-full): give the parent a height. On phones give it most of the screen, e.g.
- *   h-[calc(100dvh-<navbar height>)]: the info panel opens as a bottom sheet over the lower part and the camera
- *   frames the artwork in the space above it, so a short room (70vh) leaves only a small picture. Use dvh, not
- *   vh: dvh follows Safari's toolbars, vh is taller than the visible area while they are shown.
+ * - Fills its parent (h-full w-full): give the parent a height, ideally the screen below the navbar on every
+ *   width, e.g. h-[calc(100dvh-<navbar height>)]. On phones the info panel opens as a bottom sheet over the lower
+ *   part and the camera frames the artwork in the space above it; on wide screens the side panel needs the height
+ *   for its pinned reaction row. A short room (70vh) leaves only a small picture. Use dvh, not vh: dvh follows
+ *   Safari's toolbars, vh is taller than the visible area while they are shown.
  * - The sheet's buttons keep clear of the iPhone home bar when the page's viewport meta has viewport-fit=cover.
  * - Fetches nothing: the page loads the exhibition and passes it in.
  * - Use useCanRender3D() to decide whether to open this or ListView first (false on phones / without WebGL).

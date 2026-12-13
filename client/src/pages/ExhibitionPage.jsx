@@ -257,10 +257,10 @@ function ExhibitionDetail({ id }) {
                 List view
               </Button>
             </div>
-            {/* Phones: the screen below the navbar (h-16 = 4rem); wider screens: 70vh */}
+            {/* The screen below the navbar (h-16 = 4rem) on every width, so the info panel fits its reactions. */}
             <div
               ref={roomRef}
-              className="-mx-4 h-[calc(100dvh-4rem)] scroll-mt-16 overflow-hidden md:mx-0 md:h-[70vh] md:rounded-xl"
+              className="-mx-4 h-[calc(100dvh-4rem)] scroll-mt-16 overflow-hidden md:mx-0 md:rounded-xl"
             >
               <GalleryScene
                 exhibition={exhibition}
