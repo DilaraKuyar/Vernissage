@@ -4,6 +4,8 @@ import { Comment } from '../models/Comment.js';
 import { Exhibition, MIN_ITEMS_TO_PUBLISH } from '../models/Exhibition.js';
 import { Like } from '../models/Like.js';
 import { Reaction } from '../models/Reaction.js';
+import { User } from '../models/User.js';
+import { UserArtwork } from '../models/UserArtwork.js';
 
 // Deletes exhibitions together with their likes, comments and reactions
 export async function deleteExhibitionsWithActivity(exhibitionIds) {
@@ -59,4 +61,23 @@ export async function deleteActivityOfUser(userId) {
     Comment.deleteMany({ author: userId }),
     Reaction.deleteMany({ voterKey: `u:${userId}` }),
   ]);
+}
+
+// True when this user is an admin and no other admin is left (the site always needs one)
+export async function isLastAdmin(user) {
+  return user.role === 'admin' && (await User.countDocuments({ role: 'admin' })) <= 1;
+}
+
+// Deletes an account and everything it made: its exhibitions (with their likes, comments and
+// reactions), its photos (taken off any wall), its likes, comments and reactions everywhere else
+// (like counters go down), then the user. Used by "Delete my account" and by admins.
+export async function deleteUserWithContent(user) {
+  const ownExhibitions = await Exhibition.find({ owner: user._id }).distinct('_id');
+  const photos = await UserArtwork.find({ owner: user._id }).distinct('_id');
+
+  await deleteExhibitionsWithActivity(ownExhibitions);
+  await removeUserArtworksFromExhibitions(photos);
+  await UserArtwork.deleteMany({ _id: { $in: photos } });
+  await deleteActivityOfUser(user._id);
+  await User.deleteOne({ _id: user._id });
 }

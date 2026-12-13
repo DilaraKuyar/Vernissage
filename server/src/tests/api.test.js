@@ -511,6 +511,127 @@ describe.skipIf(!TEST_URI)('Vernissage API', () => {
     });
   });
 
+  describe('Admin', () => {
+    const as = (token, req) => req.set('Authorization', `Bearer ${token}`);
+
+    it('lets only admins delete users and unpublish exhibitions (403 otherwise)', async () => {
+      const a = await registerUser('alice');
+      const b = await registerUser('bob');
+      const ex = await createExhibition(b.token);
+      await publish(b.token, ex._id);
+      expect(
+        (await as(a.token, request(app).delete(`/api/admin/users/${b.user._id}`))).status
+      ).toBe(403);
+      const unpublish = await as(
+        a.token,
+        request(app).patch(`/api/admin/exhibitions/${ex._id}/unpublish`)
+      );
+      expect(unpublish.status).toBe(403);
+    });
+
+    it('deletes a user with everything they made, and fixes the counters', async () => {
+      const admin = await makeAdmin('boss');
+      const doomed = await registerUser('doomed');
+      const keeper = await registerUser('keeper');
+
+      const own = await createExhibition(doomed.token);
+      await publish(doomed.token, own._id);
+      const kept = await createExhibition(keeper.token);
+      await publish(keeper.token, kept._id);
+      await as(doomed.token, request(app).post(`/api/exhibitions/${kept._id}/like`));
+      await as(doomed.token, request(app).post(`/api/exhibitions/${kept._id}/comments`)).send({
+        text: 'Nice',
+      });
+      await upload(doomed.token, JPEG);
+
+      const res = await as(admin.token, request(app).delete(`/api/admin/users/${doomed.user._id}`));
+      expect(res.status).toBe(204);
+
+      expect(await User.exists({ _id: doomed.user._id })).toBeNull();
+      expect((await request(app).get(`/api/exhibitions/${own._id}`)).status).toBe(404);
+      const after = await request(app).get(`/api/exhibitions/${kept._id}`);
+      expect(after.body.likesCount).toBe(0);
+      const comments = await request(app).get(`/api/exhibitions/${kept._id}/comments`);
+      expect(comments.body.total).toBe(0);
+      const { UserArtwork } = await import('../models/UserArtwork.js');
+      expect(await UserArtwork.countDocuments({ owner: doomed.user._id })).toBe(0);
+      // Logging in with the deleted account no longer works
+      const login = await request(app)
+        .post('/api/auth/login')
+        .send({ email: 'doomed@test.dev', password: 'password123' });
+      expect(login.status).toBe(401);
+    }, 20_000);
+
+    it('does not let an admin delete themselves, and never leaves the site without an admin', async () => {
+      const first = await makeAdmin('first');
+      const second = await makeAdmin('second');
+
+      const self = await as(first.token, request(app).delete(`/api/admin/users/${first.user._id}`));
+      expect(self.status).toBe(400);
+
+      // Another admin can be deleted while one is left ...
+      const other = await as(
+        first.token,
+        request(app).delete(`/api/admin/users/${second.user._id}`)
+      );
+      expect(other.status).toBe(204);
+      expect(await User.countDocuments({ role: 'admin' })).toBe(1);
+      // ... and the last one still cannot delete themselves
+      const last = await as(first.token, request(app).delete(`/api/admin/users/${first.user._id}`));
+      expect(last.status).toBe(400);
+      expect(await User.countDocuments({ role: 'admin' })).toBe(1);
+    });
+
+    it('answers 404 for an unknown user and 400 for a bad id', async () => {
+      const admin = await makeAdmin('boss');
+      const unknown = await as(
+        admin.token,
+        request(app).delete('/api/admin/users/000000000000000000000000')
+      );
+      expect(unknown.status).toBe(404);
+      const bad = await as(admin.token, request(app).delete('/api/admin/users/not-an-id'));
+      expect(bad.status).toBe(400);
+    });
+
+    it('unpublishes an exhibition: back to draft, not featured, hidden from others', async () => {
+      const admin = await makeAdmin('boss');
+      const curator = await registerUser('curator');
+      const ex = await createExhibition(curator.token);
+      await publish(curator.token, ex._id);
+      await as(admin.token, request(app).patch(`/api/admin/exhibitions/${ex._id}/featured`)).send({
+        featured: true,
+      });
+
+      const res = await as(
+        admin.token,
+        request(app).patch(`/api/admin/exhibitions/${ex._id}/unpublish`)
+      );
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ status: 'draft', featured: false });
+
+      expect((await request(app).get(`/api/exhibitions/${ex._id}`)).status).toBe(404);
+      const list = await request(app).get('/api/exhibitions');
+      expect(list.body.total).toBe(0);
+      // The curator still has it and can publish it again
+      const own = await as(curator.token, request(app).get(`/api/exhibitions/${ex._id}`));
+      expect(own.body.status).toBe('draft');
+      expect((await publish(curator.token, ex._id)).status).toBe(200);
+
+      // A draft cannot be unpublished; an unknown id is 404
+      await as(admin.token, request(app).patch(`/api/admin/exhibitions/${ex._id}/unpublish`));
+      const again = await as(
+        admin.token,
+        request(app).patch(`/api/admin/exhibitions/${ex._id}/unpublish`)
+      );
+      expect(again.status).toBe(400);
+      const unknown = await as(
+        admin.token,
+        request(app).patch('/api/admin/exhibitions/000000000000000000000000/unpublish')
+      );
+      expect(unknown.status).toBe(404);
+    }, 20_000);
+  });
+
   describe('Curators (/api/curators/:username)', () => {
     it('shows the curator and only their published exhibitions, without private data', async () => {
       const { token } = await registerUser('selin');

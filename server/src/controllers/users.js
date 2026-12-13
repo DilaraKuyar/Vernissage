@@ -4,11 +4,7 @@ import bcrypt from 'bcryptjs';
 import { Exhibition } from '../models/Exhibition.js';
 import { User } from '../models/User.js';
 import { UserArtwork } from '../models/UserArtwork.js';
-import {
-  deleteActivityOfUser,
-  deleteExhibitionsWithActivity,
-  removeUserArtworksFromExhibitions,
-} from '../services/cleanup.js';
+import { deleteUserWithContent, isLastAdmin } from '../services/cleanup.js';
 import { ApiError } from '../utils/ApiError.js';
 import { publicUser, SALT_ROUNDS } from './auth.js';
 
@@ -71,7 +67,7 @@ export async function changePassword(req, res) {
 export async function deleteMe(req, res) {
   const user = await userWithPassword(req.user._id, req.body.password, 'password');
 
-  if (user.role === 'admin' && (await User.countDocuments({ role: 'admin' })) <= 1) {
+  if (await isLastAdmin(user)) {
     throw new ApiError(
       400,
       'LAST_ADMIN',
@@ -79,14 +75,6 @@ export async function deleteMe(req, res) {
     );
   }
 
-  const ownExhibitions = await Exhibition.find({ owner: user._id }).distinct('_id');
-  const photos = await UserArtwork.find({ owner: user._id }).distinct('_id');
-
-  await deleteExhibitionsWithActivity(ownExhibitions);
-  await removeUserArtworksFromExhibitions(photos);
-  await UserArtwork.deleteMany({ _id: { $in: photos } });
-  await deleteActivityOfUser(user._id);
-  await user.deleteOne();
-
+  await deleteUserWithContent(user);
   res.status(204).end();
 }

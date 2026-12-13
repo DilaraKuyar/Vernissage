@@ -5,6 +5,10 @@ export const roleSchema = z.object({
   role: z.enum(['user', 'admin']),
 });
 
+export const idParamsSchema = z.object({
+  id: z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id'),
+});
+
 export const featuredSchema = z.object({
   featured: z.boolean(),
 });
