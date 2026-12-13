@@ -1,0 +1,24 @@
+/* Dev page styles: Tailwind v4 plus the museum theme tokens the gallery components use (cream, ink, brass, fonts). */
+@import 'tailwindcss';
+
+@theme {
+  --font-serif: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --color-cream: #f6f1e7;
+  --color-cream-dark: #ebe3d3;
+  --color-ink: #1f1a16;
+  --color-ink-soft: #5b5148;
+  --color-brass: #a07d45;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--color-cream);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
