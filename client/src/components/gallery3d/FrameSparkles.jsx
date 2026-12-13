@@ -2,6 +2,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Sparkles } from '@react-three/drei';
+import { Color } from 'three';
 import {
   FEATURED_SPARKLE_COLOR,
   FEATURED_SPARKLE_SPEED,
@@ -20,6 +21,8 @@ function randomArray(count, min, max) {
 }
 
 // One drei Sparkles box; strength (a ref, 0..1) scales every sparkle's opacity so the band fades with the halo.
+// Every per-sparkle array is ours and sized from count: drei keeps the arrays it builds itself (noise, color, a
+// plain-number speed) when only count changes, and a too-short array makes the GPU reject the draw call.
 function SparkleBand({ position, scale, count, strength, still }) {
   const ref = useRef(null);
   const sizes = useMemo(() => randomArray(count, 1.6, 4), [count]);
@@ -27,6 +30,12 @@ function SparkleBand({ position, scale, count, strength, still }) {
     () => randomArray(count, FEATURED_SPARKLE_SPEED * 0.7, FEATURED_SPARKLE_SPEED * 1.3),
     [count]
   );
+  const noStill = useMemo(() => new Float32Array(count), [count]); // speed 0: the sparkles stay put
+  const noise = useMemo(() => new Float32Array(count * 3).fill(1), [count]); // drei's default noise
+  const colors = useMemo(() => {
+    const { r, g, b } = new Color(FEATURED_SPARKLE_COLOR);
+    return Float32Array.from({ length: count * 3 }, (_, i) => [r, g, b][i % 3]);
+  }, [count]);
   const baseOpacity = useMemo(() => randomArray(count, 0.45, 1), [count]);
   const opacity = useMemo(() => new Float32Array(count), [count]);
   const shownStrength = useRef(-1);
@@ -46,9 +55,10 @@ function SparkleBand({ position, scale, count, strength, still }) {
       scale={scale}
       count={count}
       size={sizes}
-      speed={still ? 0 : speeds}
+      speed={still ? noStill : speeds}
       opacity={opacity}
-      color={FEATURED_SPARKLE_COLOR}
+      noise={noise}
+      color={colors}
       raycast={() => null}
     />
   );
@@ -70,14 +80,19 @@ export default function FrameSparkles({ outerWidth, outerHeight, strength, compa
     { position: [outerWidth / 2 + reach, 0, BAND_Z], scale: [BAND_WIDTH, outerHeight, BAND_DEPTH] },
   ];
 
-  return bands.map((band, i) => (
-    <SparkleBand
-      key={i}
-      position={band.position}
-      scale={band.scale}
-      count={Math.max(2, Math.round(Math.max(band.scale[0], band.scale[1]) * perMeter))}
-      strength={strength}
-      still={still}
-    />
-  ));
+  // The count changes when the screen crosses the narrow breakpoint. Keying by it rebuilds the band from scratch,
+  // so no buffer from the old count is ever drawn with the new one.
+  return bands.map((band, i) => {
+    const count = Math.max(2, Math.round(Math.max(band.scale[0], band.scale[1]) * perMeter));
+    return (
+      <SparkleBand
+        key={`${i}-${count}`}
+        position={band.position}
+        scale={band.scale}
+        count={count}
+        strength={strength}
+        still={still}
+      />
+    );
+  });
 }
