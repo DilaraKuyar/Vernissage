@@ -253,6 +253,60 @@ describe.skipIf(!TEST_URI)('Vernissage API', () => {
       expect(res.status).toBe(403);
     });
 
+    it('sends a published exhibition left with fewer than 3 artworks back to draft', async () => {
+      const u = await registerUser('painter');
+      const created = await upload(u.token, JPEG);
+      const photo = { source: 'user', userArtworkId: created.body.id };
+      const auth = (req) => req.set('Authorization', `Bearer ${u.token}`);
+
+      // "Small" would drop to 2 artworks, "Large" keeps 3, the draft stays a draft
+      const small = await createExhibition(u.token, [...metItems(2), { ...photo, slot: 2 }]);
+      const large = await createExhibition(u.token, [...metItems(3), { ...photo, slot: 3 }]);
+      const draft = await createExhibition(u.token, [...metItems(2), { ...photo, slot: 2 }]);
+      expect((await publish(u.token, small._id)).status).toBe(200);
+      expect((await publish(u.token, large._id)).status).toBe(200);
+
+      const usage = await auth(request(app).get(`/api/user-artworks/${created.body.id}/usage`));
+      expect(usage.status).toBe(200);
+      const byId = Object.fromEntries(usage.body.exhibitions.map((e) => [e.id, e]));
+      expect(usage.body.exhibitions).toHaveLength(3);
+      expect(byId[small._id]).toMatchObject({
+        status: 'published',
+        artworksLeft: 2,
+        becomesDraft: true,
+      });
+      expect(byId[large._id]).toMatchObject({
+        status: 'published',
+        artworksLeft: 3,
+        becomesDraft: false,
+      });
+      expect(byId[draft._id]).toMatchObject({
+        status: 'draft',
+        artworksLeft: 2,
+        becomesDraft: false,
+      });
+
+      const del = await auth(request(app).delete(`/api/user-artworks/${created.body.id}`));
+      expect(del.status).toBe(204);
+
+      const after = async (id) => (await auth(request(app).get(`/api/exhibitions/${id}`))).body;
+      expect(await after(small._id)).toMatchObject({ status: 'draft' });
+      expect((await after(small._id)).items).toHaveLength(2);
+      expect(await after(large._id)).toMatchObject({ status: 'published' });
+      expect((await after(large._id)).items).toHaveLength(3);
+      expect(await after(draft._id)).toMatchObject({ status: 'draft' });
+    });
+
+    it("forbids reading the usage of someone else's artwork (403)", async () => {
+      const a = await registerUser('painter');
+      const b = await registerUser('thief');
+      const created = await upload(a.token, JPEG);
+      const res = await request(app)
+        .get(`/api/user-artworks/${created.body.id}/usage`)
+        .set('Authorization', `Bearer ${b.token}`);
+      expect(res.status).toBe(403);
+    });
+
     it('rejects the 21st artwork (400)', async () => {
       const u = await registerUser('painter');
       // Put 20 artworks straight into the database (uploading 20 files one by one is too slow)

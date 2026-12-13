@@ -3,7 +3,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { getArtwork, getErrorMessage, metImageUrl } from '../api/collection.js';
-import { getExhibition, getMyExhibitions, toItemRefs, updateExhibition } from '../api/exhibitions.js';
+import {
+  getExhibition,
+  getMyExhibitions,
+  toItemRefs,
+  updateExhibition,
+} from '../api/exhibitions.js';
 import PhotoStudio from '../components/editor/PhotoStudio.jsx';
 
 const MAX_SLOTS = 12;
@@ -52,7 +57,9 @@ export default function ArtworkPage() {
       setMyExhibitions(await getMyExhibitions());
     } catch (err) {
       const text =
-        err?.response?.status === 401 ? 'Please log in to add artworks to your exhibitions.' : getErrorMessage(err);
+        err?.response?.status === 401
+          ? 'Please log in to add artworks to your exhibitions.'
+          : getErrorMessage(err);
       setMessage({ type: 'error', text });
     }
   }
@@ -69,13 +76,19 @@ export default function ArtworkPage() {
         return;
       }
       const usedSlots = new Set(refs.map((r) => r.slot));
-      const freeSlot = Array.from({ length: MAX_SLOTS }, (_, i) => i).find((i) => !usedSlots.has(i));
+      const freeSlot = Array.from({ length: MAX_SLOTS }, (_, i) => i).find(
+        (i) => !usedSlots.has(i)
+      );
       if (freeSlot === undefined) {
         setMessage({ type: 'error', text: `“${exhibition.title}” is full (12 artworks).` });
         return;
       }
       refs.push({ source: 'met', metObjectId: artwork.metObjectId, slot: freeSlot, wallText: '' });
-      await updateExhibition(exhibition._id, { items: refs });
+      // Sending items alone would reset the cover to the first Met artwork; keep the curator's choice
+      await updateExhibition(exhibition._id, {
+        items: refs,
+        coverMetObjectId: detail.coverMetObjectId ?? null,
+      });
       setMessage({
         type: 'ok',
         text: `Added to “${exhibition.title}” (wall slot ${freeSlot + 1}).`,
@@ -106,7 +119,9 @@ export default function ArtworkPage() {
   }
 
   if (!artwork) {
-    return <main className="mx-auto max-w-6xl animate-pulse px-4 py-8 text-neutral-500">Loading…</main>;
+    return (
+      <main className="mx-auto max-w-6xl animate-pulse px-4 py-8 text-neutral-500">Loading…</main>
+    );
   }
 
   return (
@@ -213,7 +228,11 @@ export default function ArtworkPage() {
 
       <PhotoStudio
         open={studioOpen}
-        initialStyle={{ metObjectId: artwork.metObjectId, title: artwork.title, artist: artwork.artist }}
+        initialStyle={{
+          metObjectId: artwork.metObjectId,
+          title: artwork.title,
+          artist: artwork.artist,
+        }}
         saveLabel="Save to my artworks"
         onClose={() => setStudioOpen(false)}
         onSave={(saved) => {

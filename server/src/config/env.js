@@ -11,13 +11,25 @@ const MIN_JWT_SECRET_LENGTH = 32;
 const JWT_SECRET_PLACEHOLDER = '64_karakterlik_rastgele_gizli_anahtar';
 // Only for tests (NODE_ENV=test), so "npm test" works without a real secret
 const TEST_JWT_SECRET = 'test_only_jwt_secret_never_use_this_outside_tests';
+const DEFAULT_CLIENT_ORIGIN = 'http://localhost:5173';
+
+// CLIENT_ORIGIN can list several addresses separated by commas, e.g. the laptop and a phone on the same
+// Wi-Fi, or Vercel's main and preview addresses: "http://localhost:5173,http://192.168.1.36:5173".
+// Spaces and a trailing "/" are ignored, because the browser's Origin header never has them.
+export function parseClientOrigins(value) {
+  const origins = (value || '')
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+  return origins.length > 0 ? origins : [DEFAULT_CLIENT_ORIGIN];
+}
 
 export const env = {
   port: Number(process.env.PORT) || 5000,
   mongodbUri: process.env.MONGODB_URI || '',
   jwtSecret: process.env.JWT_SECRET || (nodeEnv === 'test' ? TEST_JWT_SECRET : ''),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
-  clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
+  clientOrigins: parseClientOrigins(process.env.CLIENT_ORIGIN),
   nodeEnv,
 };
 

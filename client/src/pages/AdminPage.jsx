@@ -22,7 +22,12 @@ function Pager({ page, total, onChange }) {
   if (totalPages <= 1) return null;
   return (
     <div className="mt-3 flex items-center justify-end gap-3 text-sm">
-      <button type="button" disabled={page <= 1} onClick={() => onChange(page - 1)} className="underline disabled:opacity-40">
+      <button
+        type="button"
+        disabled={page <= 1}
+        onClick={() => onChange(page - 1)}
+        className="underline disabled:opacity-40"
+      >
         Previous
       </button>
       <span className="text-neutral-500">
@@ -103,7 +108,10 @@ export default function AdminPage() {
     setActionError('');
     try {
       const updated = await setUserRole(user._id, role);
-      setUsers((old) => ({ ...old, items: old.items.map((u) => (u._id === updated._id ? updated : u)) }));
+      setUsers((old) => ({
+        ...old,
+        items: old.items.map((u) => (u._id === updated._id ? updated : u)),
+      }));
     } catch (err) {
       setActionError(getErrorMessage(err));
     }
@@ -115,7 +123,9 @@ export default function AdminPage() {
       const result = await setFeatured(exhibition._id, !exhibition.featured);
       setExhibitions((old) => ({
         ...old,
-        items: old.items.map((e) => (e._id === result._id ? { ...e, featured: result.featured } : e)),
+        items: old.items.map((e) =>
+          e._id === result._id ? { ...e, featured: result.featured } : e
+        ),
       }));
     } catch (err) {
       setActionError(getErrorMessage(err));
@@ -124,7 +134,11 @@ export default function AdminPage() {
 
   async function removeExhibition(exhibition) {
     // Ask first, because deleting also removes its likes, comments and reactions
-    if (!window.confirm(`Delete “${exhibition.title}”? Its likes, comments and reactions will be deleted too.`)) {
+    if (
+      !window.confirm(
+        `Delete “${exhibition.title}”? Its likes, comments and reactions will be deleted too.`
+      )
+    ) {
       return;
     }
     setActionError('');
@@ -249,7 +263,11 @@ export default function AdminPage() {
                     <td className="px-3 py-2">{ex.likesCount}</td>
                     <td className="px-3 py-2">
                       <label className="inline-flex items-center gap-2">
-                        <input type="checkbox" checked={ex.featured} onChange={() => toggleFeatured(ex)} />
+                        <input
+                          type="checkbox"
+                          checked={ex.featured}
+                          onChange={() => toggleFeatured(ex)}
+                        />
                         <span>{ex.featured ? 'Yes' : 'No'}</span>
                       </label>
                     </td>

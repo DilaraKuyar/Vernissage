@@ -16,7 +16,9 @@ export default function ArtworkCard({ artwork, onSelect, selected = false }) {
       </div>
       <div className="p-3 text-left">
         <h3 className="line-clamp-2 text-sm font-semibold text-neutral-900">{artwork.title}</h3>
-        <p className="mt-1 line-clamp-1 text-xs text-neutral-600">{artwork.artist || 'Unknown artist'}</p>
+        <p className="mt-1 line-clamp-1 text-xs text-neutral-600">
+          {artwork.artist || 'Unknown artist'}
+        </p>
         {artwork.date && <p className="text-xs text-neutral-400">{artwork.date}</p>}
       </div>
     </>

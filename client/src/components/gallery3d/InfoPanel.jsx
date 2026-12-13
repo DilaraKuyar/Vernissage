@@ -1,5 +1,6 @@
 // Panel for the focused artwork. Wide screens: side panel with details, the curator's wall text, reactions, Met
 // link, previous/next and close. Phones: compact bottom sheet that shows the rest under "More about this work".
+// In both, only the artwork's details scroll: the reactions stay pinned just above previous/next/close.
 import { useId } from 'react';
 import ReactionButtons from './ReactionButtons.jsx';
 import { getArtistLine, getMetUrl } from './utils/artworkInfo.js';
@@ -144,7 +145,7 @@ export default function InfoPanel({
   if (!sheet) {
     return (
       <aside className="absolute inset-x-0 bottom-0 z-30 flex max-h-[50vh] flex-col border-t border-cream-dark bg-cream/97 shadow-2xl backdrop-blur sm:inset-x-auto sm:top-20 sm:right-4 sm:bottom-4 sm:max-h-none sm:w-[380px] sm:border">
-        <div className="flex-1 overflow-y-auto px-6 pt-6 pb-4">
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-5">
           {eyebrow}
           {mostReacted && (
             <MostReactedBadge className="mt-3 py-1">
@@ -154,9 +155,9 @@ export default function InfoPanel({
           <h2 className="mt-3 font-serif text-2xl leading-snug text-ink">{title}</h2>
           <DetailList details={details} className="mt-5" />
           {wallText && <WallText text={wallText} />}
-          {reactionButtons}
           {metUrl && <MetSource url={metUrl} />}
         </div>
+        <div className="shrink-0 border-t border-cream-dark px-6 pt-4 pb-4">{reactionButtons}</div>
         <NavButtons
           onPrevious={onPrevious}
           onNext={onNext}
@@ -178,7 +179,7 @@ export default function InfoPanel({
         expanded ? 'max-h-[calc(100%-4rem)]' : 'max-h-[70%]'
       }`}
     >
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-3">
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           {eyebrow}
           {mostReacted && <MostReactedBadge className="py-0.5">Most reacted</MostReactedBadge>}
@@ -203,7 +204,11 @@ export default function InfoPanel({
             <span aria-hidden="true">{expanded ? '↑' : '↓'}</span>
           </button>
         )}
-
+      </div>
+      {/* Same spacing as when the row sat at the end of the text, so the compact sheet keeps its height. */}
+      <div
+        className={`shrink-0 px-5 pb-3 ${expanded ? 'border-t border-cream-dark pt-3' : 'pt-2'}`}
+      >
         {reactionButtons}
       </div>
       <NavButtons

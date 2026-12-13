@@ -134,7 +134,14 @@ function usePaintWorker(active) {
     return new Promise((resolve, reject) => {
       pending.current.set(id, { resolve, reject });
       worker.postMessage(
-        { id, width: imageData.width, height: imageData.height, buffer, style: stylePayload, options },
+        {
+          id,
+          width: imageData.width,
+          height: imageData.height,
+          buffer,
+          style: stylePayload,
+          options,
+        },
         [buffer]
       );
     });
@@ -166,7 +173,7 @@ function Slider({ label, value, min, max, step, onChange, display }) {
 // Search the collection to use any painting as the style
 function StyleSearch({ onPick }) {
   const [q, setQ] = useState('');
-  const { items, loading, error, retry } = useCollectionSearch({ q, limit: 8 });
+  const { items, incomplete, loading, error, retry } = useCollectionSearch({ q, limit: 8 });
   return (
     <div className="mt-2 space-y-2 rounded-lg border border-neutral-200 p-2">
       <SearchBar value={q} onSearch={setQ} placeholder="Search a painting…" />
@@ -176,6 +183,7 @@ function StyleSearch({ onPick }) {
           loading={loading}
           error={error}
           onRetry={retry}
+          incomplete={incomplete}
           onSelect={onPick}
           columns="grid-cols-4"
           emptyText="No paintings found."
@@ -187,7 +195,13 @@ function StyleSearch({ onPick }) {
 
 // ---------- Main component ----------
 
-export default function PhotoStudio({ open, onClose, onSave, initialStyle, saveLabel = 'Hang on the wall' }) {
+export default function PhotoStudio({
+  open,
+  onClose,
+  onSave,
+  initialStyle,
+  saveLabel = 'Hang on the wall',
+}) {
   const paint = usePaintWorker(open);
   const previewCanvas = useRef(null);
   const originalCanvas = useRef(null);
@@ -263,7 +277,12 @@ export default function PhotoStudio({ open, onClose, onSave, initialStyle, saveL
   // Draw the original photo for the "Before" view
   useEffect(() => {
     if (photoPreview && originalCanvas.current) {
-      drawPixels(originalCanvas.current, photoPreview.width, photoPreview.height, photoPreview.data.slice().buffer);
+      drawPixels(
+        originalCanvas.current,
+        photoPreview.width,
+        photoPreview.height,
+        photoPreview.data.slice().buffer
+      );
     }
   }, [photoPreview]);
 
@@ -316,8 +335,13 @@ export default function PhotoStudio({ open, onClose, onSave, initialStyle, saveL
   }
 
   function pickStyle(artwork) {
-    const picked = { metObjectId: artwork.metObjectId, title: artwork.title, artist: artwork.artist };
-    if (!styles.some((s) => s.metObjectId === picked.metObjectId)) setStyles((old) => [picked, ...old]);
+    const picked = {
+      metObjectId: artwork.metObjectId,
+      title: artwork.title,
+      artist: artwork.artist,
+    };
+    if (!styles.some((s) => s.metObjectId === picked.metObjectId))
+      setStyles((old) => [picked, ...old]);
     setStyle(picked);
     setShowSearch(false);
   }
@@ -417,7 +441,12 @@ export default function PhotoStudio({ open, onClose, onSave, initialStyle, saveL
                   <span className="text-4xl">🖼️</span>
                   <span className="font-medium">Choose a photo</span>
                   <span className="text-xs">JPG, PNG or WebP, up to 10 MB</span>
-                  <input type="file" accept={ACCEPTED_TYPES.join(',')} onChange={handleFile} className="sr-only" />
+                  <input
+                    type="file"
+                    accept={ACCEPTED_TYPES.join(',')}
+                    onChange={handleFile}
+                    className="sr-only"
+                  />
                 </label>
               )}
               {busy && (
@@ -447,15 +476,20 @@ export default function PhotoStudio({ open, onClose, onSave, initialStyle, saveL
                 </div>
                 <label className="cursor-pointer text-neutral-600 underline">
                   Change photo
-                  <input type="file" accept={ACCEPTED_TYPES.join(',')} onChange={handleFile} className="sr-only" />
+                  <input
+                    type="file"
+                    accept={ACCEPTED_TYPES.join(',')}
+                    onChange={handleFile}
+                    className="sr-only"
+                  />
                 </label>
               </div>
             )}
             {photoName && <p className="mt-1 truncate text-xs text-neutral-400">{photoName}</p>}
 
             <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">
-              Everyone can see the photos in a published exhibition. If there are people in your photo,
-              make sure they are okay with it.
+              Everyone can see the photos in a published exhibition. If there are people in your
+              photo, make sure they are okay with it.
             </p>
           </div>
 
@@ -472,10 +506,16 @@ export default function PhotoStudio({ open, onClose, onSave, initialStyle, saveL
                     onClick={() => setStyle(s)}
                     aria-pressed={style?.metObjectId === s.metObjectId}
                     className={`aspect-square overflow-hidden rounded-lg border-2 ${
-                      style?.metObjectId === s.metObjectId ? 'border-neutral-900' : 'border-transparent'
+                      style?.metObjectId === s.metObjectId
+                        ? 'border-neutral-900'
+                        : 'border-transparent'
                     }`}
                   >
-                    <img src={metImageUrl(s.metObjectId, 'small')} alt={s.title} className="h-full w-full object-cover" />
+                    <img
+                      src={metImageUrl(s.metObjectId, 'small')}
+                      alt={s.title}
+                      className="h-full w-full object-cover"
+                    />
                   </button>
                 ))}
               </div>

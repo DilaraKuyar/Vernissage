@@ -3,10 +3,15 @@
 // - /v1/departments: cached 24 hours
 // - /v1.1/search with offset and limit: cached 1 hour (the old /v1/search is closed)
 // - /v1/objects/<id>: first look in our Artwork collection, max 5 requests at the same time, 8 s timeout
-// - artworks that are not public domain or have no image are skipped
+// - artworks that are not public domain or have no image are skipped, and remembered as usable: false
+//   in the Artwork collection, so we ask the Met about them again only after UNUSABLE_RECHECK_MS
 // - if the Met does not answer we throw 502 UPSTREAM_ERROR
+// - a 403 means the Met's firewall is blocking our IP (it does this for about 20 minutes after too
+//   many requests). Then we send NO requests for BLOCK_MS, only answer from our caches, and throw
+//   503 UPSTREAM_BLOCKED for anything that would need the Met.
 import { Artwork } from '../models/Artwork.js';
 import { ApiError } from '../utils/ApiError.js';
+import { stripHtml } from '../utils/text.js';
 import { departmentsCache, imageCache, searchCache } from './cache.js';
 
 const BASE_URL = 'https://collectionapi.metmuseum.org/public/collection';
@@ -17,6 +22,8 @@ const HEADERS = { 'User-Agent': 'Mozilla/5.0 (compatible; Vernissage/1.0; studen
 const MAX_CONCURRENT = 5;
 const MIN_GAP_MS = 120; // small pause between requests, so the Met does not think we are a bot
 const RETRY_DELAY_MS = 1500;
+const BLOCK_MS = 60 * 1000; // how long we stay away from the Met after a 403
+const UNUSABLE_RECHECK_MS = 30 * 24 * 60 * 60 * 1000; // an artwork can become public domain later
 const IMAGE_HOST = 'images.metmuseum.org';
 
 // ---------- Limit: max 5 Met requests at the same time ----------
@@ -50,21 +57,64 @@ function upstreamError(message = 'The Met Museum API is not responding') {
   return new ApiError(502, 'UPSTREAM_ERROR', message);
 }
 
-// Returns null for 404, throws 502 for every other problem.
-// If the Met says "slow down" (403, 429) or has a server error, we wait a bit and try one more time.
+// ---------- Block: after a 403 we leave the Met alone for a while ----------
+
+let blockedUntil = 0;
+
+export function isMetBlocked() {
+  return Date.now() < blockedUntil;
+}
+
+function blockedError() {
+  return new ApiError(
+    503,
+    'UPSTREAM_BLOCKED',
+    'The Met is limiting requests right now. Please try again in a minute.'
+  );
+}
+
+function isBlockedError(err) {
+  return err instanceof ApiError && err.code === 'UPSTREAM_BLOCKED';
+}
+
+// Called on every 403. Trying again at once would only make the firewall's block longer.
+function startBlock(url) {
+  if (!isMetBlocked()) {
+    console.warn(
+      `[metService] the Met answered 403 (${url}); no requests for ${BLOCK_MS / 1000} s`
+    );
+  }
+  blockedUntil = Date.now() + BLOCK_MS;
+}
+
+// Runs one request to the Met through the limit above, unless we are blocked.
+// The block is checked again when the request's turn comes, because it may have waited in the queue.
+function metFetch(url, options) {
+  if (isMetBlocked()) return Promise.reject(blockedError());
+  return withLimit(() => {
+    if (isMetBlocked()) throw blockedError();
+    return fetch(url, options);
+  });
+}
+
+// Returns null for 404, throws 503 when the Met blocks us (403) and 502 for every other problem.
+// For 429 ("too many requests") and server errors we wait a bit and try one more time.
 async function fetchJson(url, retried = false) {
   let response;
   try {
-    response = await withLimit(() =>
-      fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(TIMEOUT_MS) })
-    );
+    response = await metFetch(url, { headers: HEADERS, signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch (err) {
+    if (isBlockedError(err)) throw err;
     console.error('[metService] request failed:', url, err.cause?.code || err.name);
     throw upstreamError();
   }
   if (response.status === 404) return null;
+  if (response.status === 403) {
+    startBlock(url);
+    throw blockedError();
+  }
   if (!response.ok) {
-    const canRetry = response.status === 403 || response.status === 429 || response.status >= 500;
+    const canRetry = response.status === 429 || response.status >= 500;
     if (canRetry && !retried) {
       await sleep(RETRY_DELAY_MS);
       return fetchJson(url, true);
@@ -97,18 +147,19 @@ export async function getDepartments() {
 function toArtwork(raw) {
   return {
     metObjectId: raw.objectID,
-    title: raw.title || 'Untitled',
-    artist: raw.artistDisplayName || '',
-    date: raw.objectDate || '',
-    medium: raw.medium || '',
-    department: raw.department || '',
+    title: stripHtml(raw.title || '') || 'Untitled',
+    artist: stripHtml(raw.artistDisplayName || ''),
+    date: stripHtml(raw.objectDate || ''),
+    medium: stripHtml(raw.medium || ''),
+    department: stripHtml(raw.department || ''),
     departmentId: null,
-    culture: raw.culture || '',
+    culture: stripHtml(raw.culture || ''),
     imageSmall: raw.primaryImageSmall || '',
     imageLarge: raw.primaryImage || raw.primaryImageSmall || '',
     objectURL: raw.objectURL || '',
     isPublicDomain: Boolean(raw.isPublicDomain),
     fetchedAt: new Date(),
+    usable: true,
   };
 }
 
@@ -118,16 +169,36 @@ function isUsable(raw) {
 
 const inFlight = new Map(); // only one request at a time for the same artwork
 
+function isRecent(artwork, maxAgeMs) {
+  return Date.now() - new Date(artwork.fetchedAt).getTime() < maxAgeMs;
+}
+
 // Returns the artwork, or null if we can't use it (not found / not public domain / no image).
 async function findObject(metObjectId) {
   const cached = await Artwork.findOne({ metObjectId });
-  if (cached) return cached;
+  if (cached && cached.usable !== false) return cached;
+  // We already know we can't use it: no need to ask the Met
+  if (cached && isRecent(cached, UNUSABLE_RECHECK_MS)) return null;
 
   if (inFlight.has(metObjectId)) return inFlight.get(metObjectId);
 
   const promise = (async () => {
     const raw = await fetchJson(`${BASE_URL}/v1/objects/${metObjectId}`);
-    if (!isUsable(raw)) return null; // we don't save artworks that are copyrighted or have no image
+    if (!isUsable(raw)) {
+      // Not found, copyrighted or without an image: we keep only this mark, none of its details
+      await Artwork.updateOne(
+        { metObjectId },
+        {
+          $set: {
+            usable: false,
+            isPublicDomain: Boolean(raw?.isPublicDomain),
+            fetchedAt: new Date(),
+          },
+        },
+        { upsert: true }
+      );
+      return null;
+    }
     return Artwork.findOneAndUpdate({ metObjectId }, toArtwork(raw), {
       upsert: true,
       new: true,
@@ -151,9 +222,9 @@ export async function getObject(metObjectId) {
   return artwork;
 }
 
-// Gets many artworks, skips the ones we can't use, keeps the order.
-// If some requests fail we still return the others; only if ALL of them fail we throw 502.
-export async function getObjects(metObjectIds) {
+// Gets many artworks and keeps the order. Artworks we can't use (not public domain, no image) are
+// skipped; artworks we couldn't LOAD (Met blocked us or failed) are counted in `unavailable`.
+async function loadObjects(metObjectIds) {
   const unique = [...new Set(metObjectIds)];
   const errors = [];
   const results = await Promise.all(
@@ -164,8 +235,22 @@ export async function getObjects(metObjectIds) {
       })
     )
   );
-  if (unique.length > 0 && errors.length === unique.length) throw errors[0];
-  return results.filter(Boolean);
+  return {
+    artworks: results.filter(Boolean),
+    unavailable: errors.length,
+    blocked: errors.some(isBlockedError),
+    allFailed: unique.length > 0 && errors.length === unique.length,
+    firstError: errors[0],
+  };
+}
+
+// For exhibitions: the artworks we can use, in order. Their artworks are kept in our Artwork
+// collection, so they still load while the Met blocks us. If some fail we return the others;
+// only if ALL of them fail we throw (503 when blocked, otherwise 502).
+export async function getObjects(metObjectIds) {
+  const { artworks, allFailed, firstError } = await loadObjects(metObjectIds);
+  if (allFailed) throw firstError;
+  return artworks;
 }
 
 // ---------- ArtworkSummary (plan section 6) ----------
@@ -176,10 +261,11 @@ export function toArtworkSummary(artwork) {
     source: 'met',
     itemKey: `met:${artwork.metObjectId}`,
     metObjectId: artwork.metObjectId,
-    title: artwork.title,
-    artist: artwork.artist,
-    date: artwork.date,
-    department: artwork.department,
+    // stripHtml again for plain objects (an Artwork document already cleans these in its getters)
+    title: stripHtml(artwork.title),
+    artist: stripHtml(artwork.artist),
+    date: stripHtml(artwork.date),
+    department: stripHtml(artwork.department),
     objectURL: artwork.objectURL,
     imageUrl: `/api/collection/image/${artwork.metObjectId}?size=small`,
   };
@@ -187,7 +273,7 @@ export function toArtworkSummary(artwork) {
 
 // ---------- Search ----------
 
-async function searchIds({ q, departmentId, offset, limit }) {
+async function searchIds({ q, departmentId, isHighlight, offset, limit }) {
   const params = new URLSearchParams({
     q,
     hasImages: 'true',
@@ -195,6 +281,7 @@ async function searchIds({ q, departmentId, offset, limit }) {
     limit: String(limit),
   });
   if (departmentId) params.set('departmentId', String(departmentId));
+  if (isHighlight) params.set('isHighlight', 'true');
   const url = `${BASE_URL}/v1.1/search?${params}`;
 
   return searchCache.wrap(url, async () => {
@@ -207,29 +294,43 @@ async function searchIds({ q, departmentId, offset, limit }) {
   });
 }
 
-export async function search({ q, departmentId, page, limit }) {
+export async function search({ q, departmentId, isHighlight, page, limit }) {
   const { total, objectIDs } = await searchIds({
     q,
     departmentId,
+    isHighlight,
     offset: (page - 1) * limit,
     limit,
   });
   // Sometimes the Met returns more than limit, so we cut the list
   const ids = objectIDs.slice(0, limit);
-  const artworks = await getObjects(ids);
-  // Some IDs are dropped (not public domain / no image), so total is approximate (plan section 7)
-  return { items: artworks.map(toArtworkSummary), total, page, limit };
+  const { artworks, unavailable, blocked, allFailed, firstError } = await loadObjects(ids);
+
+  // Nothing to show because the Met is blocking us: a clear 503 instead of an empty list
+  if (blocked && artworks.length === 0) throw blockedError();
+  if (allFailed) throw firstError;
+
+  // Some IDs are dropped (not public domain / no image), so total is approximate (plan section 7).
+  // Artworks we couldn't load are not dropped silently: the answer says how many are missing.
+  const result = { items: artworks.map(toArtworkSummary), total, page, limit };
+  if (unavailable > 0) {
+    result.incomplete = true;
+    result.unavailableCount = unavailable;
+  }
+  return result;
 }
 
 // ---------- Image proxy ----------
 
 // Only takes a metObjectId; finds the URL itself and only downloads from images.metmuseum.org.
+// While the Met blocks us, only images from our cache are served (others: 503).
 export async function getImage(metObjectId, size = 'small') {
   const cacheKey = `${metObjectId}:${size}`;
   if (size === 'small') {
     const hit = imageCache.get(cacheKey);
     if (hit) return hit;
   }
+  if (isMetBlocked()) throw blockedError();
 
   const artwork = await getObject(metObjectId);
   const src = size === 'large' ? artwork.imageLarge || artwork.imageSmall : artwork.imageSmall;
@@ -246,15 +347,18 @@ export async function getImage(metObjectId, size = 'small') {
 
   let response;
   try {
-    response = await withLimit(() =>
-      fetch(url, {
-        headers: { ...HEADERS, Accept: 'image/*' },
-        signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS),
-      })
-    );
+    response = await metFetch(url, {
+      headers: { ...HEADERS, Accept: 'image/*' },
+      signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS),
+    });
   } catch (err) {
+    if (isBlockedError(err)) throw err;
     console.error('[metService] image request failed:', url.href, err.cause?.code || err.name);
     throw upstreamError('Could not load the image from The Met');
+  }
+  if (response.status === 403) {
+    startBlock(url.href);
+    throw blockedError();
   }
   // Even after a redirect, the final address must still be the Met image server
   if (new URL(response.url).hostname !== IMAGE_HOST) {

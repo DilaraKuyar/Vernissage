@@ -9,10 +9,10 @@ export async function listDepartments(req, res) {
   res.json({ items: departments });
 }
 
-// GET /api/collection/search?q=...&departmentId=...&page=...&limit=...
+// GET /api/collection/search?q=...&departmentId=...&isHighlight=true&page=...&limit=...
 export async function searchCollection(req, res) {
-  const { q, departmentId, page, limit } = req.validated.query;
-  const result = await metService.search({ q, departmentId, page, limit });
+  const { q, departmentId, isHighlight, page, limit } = req.validated.query;
+  const result = await metService.search({ q, departmentId, isHighlight, page, limit });
   res.json(result);
 }
 

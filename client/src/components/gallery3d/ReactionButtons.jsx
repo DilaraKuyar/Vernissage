@@ -14,7 +14,7 @@ const BUTTONS = {
 // onReact(type) is undefined when the page cannot save reactions: counts still show, the buttons are inactive.
 // pending: a click on this artwork is being saved (further clicks wait); failed: the last click was rolled back.
 // liveIncrease: { id, increases: { [type]: n } } when the latest refresh raised this artwork's counts, else null.
-// compact: tighter spacing for the phone bottom sheet.
+// compact: tighter spacing for the phone bottom sheet. The info panel places the row (it has no outer margin).
 // Render with key={itemKey} so each artwork starts fresh (and the buttons shine once when it opens).
 export default function ReactionButtons({
   reactions,
@@ -30,7 +30,7 @@ export default function ReactionButtons({
   const interactive = Boolean(onReact);
 
   return (
-    <div className={compact ? 'mt-2' : 'mt-6'}>
+    <div>
       <p id={questionId} className={`font-serif text-ink ${compact ? 'text-sm' : 'text-[15px]'}`}>
         How does this piece make you feel?
       </p>

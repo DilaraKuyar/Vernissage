@@ -1,25 +1,29 @@
 // Collection page (/collection): search the Met, filter by department and "Load more".
 // The search text and department are kept in the URL (?q=monet&dept=11) so the back button works.
+// Before the user searches, the box is empty and the page shows the Met's highlights (HIGHLIGHTS);
+// ?q= only goes into the URL when the user searches for something.
 import { useCallback } from 'react';
 import { useSearchParams } from 'react-router';
 import ArtworkGrid from '../components/collection/ArtworkGrid.jsx';
 import DepartmentFilter from '../components/collection/DepartmentFilter.jsx';
 import SearchBar from '../components/collection/SearchBar.jsx';
+import { HIGHLIGHTS } from '../config/collection.js';
 import { useCollectionSearch } from '../hooks/useCollectionSearch.js';
 import { useDepartments } from '../hooks/useDepartments.js';
 
-const DEFAULT_QUERY = 'painting';
-
+// A department chosen in the filter replaces the highlights' European Paintings.
 export default function CollectionPage() {
   const [params, setParams] = useSearchParams();
-  const q = params.get('q') || DEFAULT_QUERY;
+  const q = (params.get('q') || '').trim(); // what the user searched for ('' = nothing yet)
   const departmentId = Number(params.get('dept')) || '';
 
   const { departments, failed } = useDepartments();
-  const { items, total, loading, loadingMore, error, hasMore, loadMore, retry } = useCollectionSearch({
-    q,
-    departmentId,
-  });
+  const { items, total, incomplete, loading, loadingMore, error, hasMore, loadMore, retry } =
+    useCollectionSearch(
+      q
+        ? { q, departmentId }
+        : { ...HIGHLIGHTS, departmentId: departmentId || HIGHLIGHTS.departmentId }
+    );
 
   // Changes one value in the URL (empty value = remove it)
   const updateParam = useCallback(
@@ -46,7 +50,12 @@ export default function CollectionPage() {
       </header>
 
       <div className="mb-6 flex flex-col gap-3 sm:flex-row">
-        <SearchBar value={q} onSearch={handleSearch} />
+        <SearchBar
+          value={q}
+          onSearch={handleSearch}
+          placeholder="Search the collection…"
+          allowEmpty
+        />
         <DepartmentFilter
           departments={departments}
           disabled={failed}
@@ -55,13 +64,25 @@ export default function CollectionPage() {
         />
       </div>
 
-      {!loading && !error && total > 0 && (
-        <p className="mb-3 text-sm text-neutral-500">
-          About {total.toLocaleString()} results for “{q}”
-        </p>
+      {!q ? (
+        <h2 className="mb-3 font-serif text-xl text-ink">Highlights from the collection</h2>
+      ) : (
+        !loading &&
+        !error &&
+        total > 0 && (
+          <p className="mb-3 text-sm text-neutral-500">
+            About {total.toLocaleString()} results for “{q}”
+          </p>
+        )
       )}
 
-      <ArtworkGrid artworks={items} loading={loading} error={error} onRetry={retry} />
+      <ArtworkGrid
+        artworks={items}
+        loading={loading}
+        error={error}
+        onRetry={retry}
+        incomplete={incomplete}
+      />
 
       {hasMore && !loading && !error && (
         <div className="mt-8 text-center">

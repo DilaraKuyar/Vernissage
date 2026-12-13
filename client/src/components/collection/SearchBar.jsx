@@ -1,7 +1,13 @@
 // Search box for the collection. It searches when the user stops typing (400 ms) or presses Enter.
+// With allowEmpty, clearing the box searches with an empty text too (so a page can show its default results).
 import { useEffect, useRef, useState } from 'react';
 
-export default function SearchBar({ value = '', onSearch, placeholder = 'Search the Met collection…' }) {
+export default function SearchBar({
+  value = '',
+  onSearch,
+  placeholder = 'Search the Met collection…',
+  allowEmpty = false,
+}) {
   const [text, setText] = useState(value);
   const lastSent = useRef(value);
 
@@ -14,18 +20,24 @@ export default function SearchBar({ value = '', onSearch, placeholder = 'Search 
   // Debounce: wait 400 ms after the last key press, then search
   useEffect(() => {
     const trimmed = text.trim();
-    if (trimmed === lastSent.current || trimmed.length < 2) return undefined;
-    const timer = setTimeout(() => {
-      lastSent.current = trimmed;
-      onSearch(trimmed);
-    }, 400);
+    if (trimmed === lastSent.current) return undefined;
+    // One letter is too short to search; an empty box only counts with allowEmpty
+    if (trimmed.length === 1 || (!trimmed && !allowEmpty)) return undefined;
+    // Clearing the box goes back at once, typing waits for a pause
+    const timer = setTimeout(
+      () => {
+        lastSent.current = trimmed;
+        onSearch(trimmed);
+      },
+      trimmed ? 400 : 0
+    );
     return () => clearTimeout(timer);
-  }, [text, onSearch]);
+  }, [text, onSearch, allowEmpty]);
 
   function handleSubmit(event) {
     event.preventDefault();
     const trimmed = text.trim();
-    if (!trimmed) return;
+    if (!trimmed && !allowEmpty) return;
     lastSent.current = trimmed;
     onSearch(trimmed);
   }

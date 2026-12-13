@@ -1,5 +1,10 @@
 // Drop-down to filter the search by Met department. The page gives the list with props.
-export default function DepartmentFilter({ departments = [], value = '', onChange, disabled = false }) {
+export default function DepartmentFilter({
+  departments = [],
+  value = '',
+  onChange,
+  disabled = false,
+}) {
   return (
     <select
       value={value}

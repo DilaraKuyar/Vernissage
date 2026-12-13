@@ -1,8 +1,9 @@
 // Dev-only mocks of GET /api/exhibitions/:id (plan section 6 "Exhibition detayı"): a 12-artwork exhibition
-// (11 Met paintings + 1 user photo artwork) and variants for edge cases. Data is hard-coded (no Met API calls);
-// images go through the dev proxy /met-images.
+// (11 Met paintings + 1 user photo artwork) and variants for edge cases. Data is hard-coded; images come from
+// the server's image proxy like on the real page, so the server must be running.
 
-const MET_IMAGES = '/met-images/CRDImages/ep/web-large/'; // vite.config.js forwards this to images.metmuseum.org
+// The server's image proxy (resolveImageUrl puts VITE_API_URL's origin in front)
+const metImage = (metObjectId) => `/api/collection/image/${metObjectId}?size=small`;
 
 // Builds one exhibition item for a Met painting in the ArtworkSummary shape.
 function metItem(slot, painting, wallText, reactions, myReaction = null) {
@@ -17,7 +18,7 @@ function metItem(slot, painting, wallText, reactions, myReaction = null) {
       artist: painting.artist,
       date: painting.date,
       department: 'European Paintings',
-      imageUrl: `${MET_IMAGES}${painting.image}`,
+      imageUrl: metImage(painting.id),
     },
     reactions,
     myReaction,
@@ -35,7 +36,6 @@ const ITEMS = [
       title: 'The Penitent Magdalen',
       artist: 'Georges de La Tour',
       date: 'ca. 1640',
-      image: 'DP-27910-001.jpg',
     },
     "A single candle flame is the only light in the painting; Mary Magdalene's face and the skull in her lap emerge from it. La Tour uses darkness not as empty space but as a quiet moment of reflection.",
     { moving: 7, surprising: 1, thoughtful: 5 },
@@ -48,7 +48,6 @@ const ITEMS = [
       title: 'The Coronation of the Virgin',
       artist: 'Annibale Carracci',
       date: 'after 1595',
-      image: 'DP-27033-001.jpg',
     },
     'Surrounded by a crowd of angels, the coronation of the Virgin becomes almost a stage performance. Carracci keeps the symmetry strict while giving the figures a gentle movement; the light leads the eye straight to the crown.',
     { moving: 2, surprising: 0, thoughtful: 1 }
@@ -60,7 +59,6 @@ const ITEMS = [
       title: 'The Musicians',
       artist: 'Caravaggio (Michelangelo Merisi)',
       date: '1597',
-      image: 'DP-687-001.jpg',
     },
     "Four young musicians huddle together as if caught in the middle of a rehearsal. One of Caravaggio's early works, it reflects on how fleeting music and youth are. Did you notice the winged figure on the left?",
     { moving: 9, surprising: 6, thoughtful: 4 }
@@ -72,7 +70,6 @@ const ITEMS = [
       title: 'Virgin and Child with Saint Anne',
       artist: 'Albrecht Dürer',
       date: 'probably 1519',
-      image: 'DP280846.jpg',
     },
     "Saint Anne's hand rests on Mary's shoulder; three generations meet in the same calm moment. Dürer's sharp line shows in the folds of the fabric and in the faces.",
     { moving: 4, surprising: 0, thoughtful: 2 }
@@ -84,7 +81,6 @@ const ITEMS = [
       title: 'Broken Eggs',
       artist: 'Jean-Baptiste Greuze',
       date: '1756',
-      image: 'DP-12952-001.jpg',
     },
     'The eggs broken on the floor quietly tell the real story of the scene. Greuze turns an everyday domestic moment into a moral tale, and every gaze pulls in a different direction.',
     { moving: 1, surprising: 3, thoughtful: 2 }
@@ -100,7 +96,7 @@ const ITEMS = [
       artist: PHOTO_ARTIST, // for user artworks the API puts the username in "artist"
       date: '',
       // Stand-in: Chardin's "Soap Bubbles" (Met 435888) until /api/user-artworks/:id/image exists.
-      imageUrl: `${MET_IMAGES}DP356133.jpg`,
+      imageUrl: metImage(435888),
     },
     reactions: { moving: 5, surprising: 4, thoughtful: 1 },
     myReaction: 'surprising',
@@ -112,7 +108,6 @@ const ITEMS = [
       title: 'The Abduction of the Sabine Women',
       artist: 'Nicolas Poussin',
       date: 'probably 1633–34',
-      image: 'DP-29324-001.jpg',
     },
     'The abduction is staged in front of ancient architecture like a theater set. Poussin organizes even chaos carefully: arms and bodies form diagonal lines across the composition.',
     { moving: 2, surprising: 5, thoughtful: 3 }
@@ -124,7 +119,6 @@ const ITEMS = [
       title: 'The Afternoon Meal (La Merienda)',
       artist: 'Luis Meléndez',
       date: 'ca. 1772',
-      image: 'DT1570.jpg',
     },
     'Meléndez paints the objects of an everyday afternoon meal with the seriousness of a portrait. Each texture stands out because the light behaves differently on every object.',
     { moving: 0, surprising: 1, thoughtful: 2 }
@@ -136,7 +130,6 @@ const ITEMS = [
       title: 'Mezzetin',
       artist: 'Antoine Watteau',
       date: 'ca. 1718–20',
-      image: 'DP170811.jpg',
     },
     "Mezzetin, a character from the commedia dell'arte, sings to his guitar in a garden. The statue turning its back in the background can be read as a hint of unrequited love.",
     { moving: 3, surprising: 2, thoughtful: 0 }
@@ -148,7 +141,6 @@ const ITEMS = [
       title: 'The Adoration of the Shepherds',
       artist: 'Andrea Mantegna',
       date: 'shortly after 1450',
-      image: 'DP213831.jpg',
     },
     "As the shepherds kneel before the newborn child, the landscape behind them gives the scene room to breathe. Mantegna's crisp details ask for attention down to the smallest stone and leaf.",
     { moving: 1, surprising: 0, thoughtful: 0 }
@@ -160,7 +152,6 @@ const ITEMS = [
       title: 'The Horse Fair',
       artist: 'Rosa Bonheur',
       date: '1852–55',
-      image: 'DP-23550-001.jpg',
     },
     'Rearing horses at a Paris horse market move across the huge canvas like a wave. Bonheur was known for studying animal anatomy up close, and the power of the movement comes from that observation.',
     { moving: 6, surprising: 3, thoughtful: 1 },
@@ -173,7 +164,6 @@ const ITEMS = [
       title: 'Mars and Venus United by Love',
       artist: 'Paolo Veronese (Paolo Caliari)',
       date: '1570s',
-      image: 'DP167124.jpg',
     },
     "Cupid binds Mars and Venus together with a ribbon; the god of war seems to have set his weapons aside. Veronese's bright colors and heavy fabrics give the scene a ceremonial air.",
     { moving: 0, surprising: 0, thoughtful: 0 }
@@ -202,11 +192,12 @@ export const mockExhibition = {
 const LONG_TITLE =
   'Candlelight, Carnival and Quiet Kitchens: Four Centuries of Painted Storytelling';
 
-// Slot 3 points at an image that does not exist: the 3D room shows a placeholder frame there and the list
-// its image placeholder, while every other artwork still loads.
+// Slot 3 points at a Met id that does not exist (the proxy answers 404): the 3D room shows a placeholder
+// frame there and the list its image placeholder, while every other artwork still loads.
+const MISSING_MET_ID = 999999999;
 const BROKEN_IMAGE_ITEMS = ITEMS.map((item) =>
   item.slot === 3
-    ? { ...item, artwork: { ...item.artwork, imageUrl: `${MET_IMAGES}missing-image-test.jpg` } }
+    ? { ...item, artwork: { ...item.artwork, imageUrl: metImage(MISSING_MET_ID) } }
     : item
 );
 

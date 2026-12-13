@@ -1,1 +1,115 @@
-//.
+// Log in page (/login): email and password; afterwards the user goes back to the page they came from.
+import { useState } from 'react';
+import { Link, Navigate, useLocation } from 'react-router';
+import { getApiError } from '../api/http.js';
+import { SessionCheck } from '../components/layout/ProtectedRoute.jsx';
+import Button from '../components/ui/Button.jsx';
+import ErrorMessage from '../components/ui/ErrorMessage.jsx';
+import Input from '../components/ui/Input.jsx';
+import { useAuth } from '../hooks/useAuth.js';
+
+// The page that sent the user here (ProtectedRoute puts it in the router state), or the home page
+function returnPath(state) {
+  const from = state?.from;
+  if (!from?.pathname || ['/login', '/register'].includes(from.pathname)) return '/';
+  return `${from.pathname}${from.search ?? ''}${from.hash ?? ''}`;
+}
+
+// Why the user was sent here: a page that needs an account, or an old token
+const NOTICES = {
+  protected: 'Please log in to continue.',
+  expired: 'Your session has expired. Please log in again.',
+};
+
+export default function LoginPage() {
+  const { user, loading, login } = useAuth();
+  const location = useLocation();
+  const [form, setForm] = useState({ email: '', password: '' });
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [formError, setFormError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  // Already logged in (or just logged in): go back to where the user wanted to be
+  if (user) return <Navigate to={returnPath(location.state)} replace />;
+  if (loading) return <SessionCheck />;
+
+  function updateField(event) {
+    const { name, value } = event.target;
+    setForm((old) => ({ ...old, [name]: value }));
+    // Typing in a field hides its old error
+    setFieldErrors((old) => (old[name] ? { ...old, [name]: undefined } : old));
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setSubmitting(true);
+    setFormError('');
+    setFieldErrors({});
+    try {
+      await login(form);
+      // Success: AuthContext now has the user and the <Navigate> above takes over
+    } catch (err) {
+      const apiError = getApiError(err);
+      if (apiError.code === 'INVALID_CREDENTIALS') {
+        // The server does not say which one was wrong (on purpose), so show it under the password
+        setFieldErrors({ password: apiError.message });
+      } else if (Object.keys(apiError.fieldErrors).length > 0) {
+        setFieldErrors(apiError.fieldErrors);
+      } else {
+        setFormError(apiError.message);
+      }
+      setSubmitting(false);
+    }
+  }
+
+  const notice = NOTICES[location.state?.reason] ?? '';
+
+  return (
+    <main className="mx-auto w-full max-w-md px-4 py-12 sm:py-16">
+      <h1 className="font-serif text-4xl text-ink">Log in</h1>
+      <p className="mt-2 text-ink-soft">Welcome back to Vernissage.</p>
+
+      {notice && (
+        <p className="mt-6 rounded-lg border border-brass/40 bg-brass/10 px-4 py-3 text-sm text-ink">
+          {notice}
+        </p>
+      )}
+
+      <form onSubmit={handleSubmit} noValidate className="mt-8 space-y-5">
+        <Input
+          label="Email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          value={form.email}
+          onChange={updateField}
+          error={fieldErrors.email}
+        />
+        <Input
+          label="Password"
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          value={form.password}
+          onChange={updateField}
+          error={fieldErrors.password}
+        />
+        <ErrorMessage message={formError} />
+        <Button type="submit" size="lg" loading={submitting} className="w-full">
+          Log in
+        </Button>
+      </form>
+
+      <p className="mt-8 text-center text-sm text-ink-soft">
+        New to Vernissage?{' '}
+        <Link
+          to="/register"
+          state={location.state}
+          className="font-medium text-ink underline decoration-brass underline-offset-4"
+        >
+          Create an account
+        </Link>
+      </p>
+    </main>
+  );
+}

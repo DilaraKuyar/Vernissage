@@ -25,9 +25,11 @@ app.use(
   })
 );
 
+// Only the frontend's own addresses (CLIENT_ORIGIN, comma-separated) may call the API and use the
+// images as WebGL textures; the answer names the one address that asked
 app.use(
   cors({
-    origin: env.clientOrigin,
+    origin: env.clientOrigins,
   })
 );
 

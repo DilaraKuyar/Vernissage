@@ -1,5 +1,5 @@
 // API calls for the Met collection (/api/collection) and two small helpers used by my components.
-import http, { API_URL } from './http.js';
+import http, { API_URL, getApiError, isCanceled } from './http.js';
 
 // The server gives image paths like "/api/collection/image/123?size=small".
 // The backend is on another address (Render), so we add the backend's origin in front.
@@ -10,6 +10,11 @@ export function apiAssetUrl(path) {
 
 // Gets a readable error message from an axios error
 export function getErrorMessage(err, fallback = 'Something went wrong. Please try again.') {
+  // A request that got no answer at all (server down, no internet): say so instead of the
+  // fallback, which could be misleading (ArtworkPage's fallback is "Artwork not found.")
+  if (err?.isAxiosError && !err.response && !isCanceled(err)) {
+    return getApiError(err).message;
+  }
   if (err?.response?.data?.error?.code === 'UPSTREAM_ERROR') {
     return 'The museum is not responding right now. Please try again in a moment.';
   }
@@ -22,10 +27,15 @@ export async function getDepartments() {
   return data.items;
 }
 
-// Returns { items: ArtworkSummary[], total, page, limit }
-export async function searchCollection({ q, departmentId, page = 1, limit = 20 }, { signal } = {}) {
+// Returns { items: ArtworkSummary[], total, page, limit } (+ incomplete, unavailableCount).
+// isHighlight: only the Met's highlights (its selection of important works)
+export async function searchCollection(
+  { q, departmentId, isHighlight = false, page = 1, limit = 20 },
+  { signal } = {}
+) {
   const params = { q, page, limit };
   if (departmentId) params.departmentId = departmentId;
+  if (isHighlight) params.isHighlight = true;
   const { data } = await http.get('/collection/search', { params, signal });
   return data;
 }
