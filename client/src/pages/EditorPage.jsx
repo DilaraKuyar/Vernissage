@@ -1,20 +1,482 @@
-// Exhibition editor (/exhibitions/new and /exhibitions/:id/edit): will hold the drag-and-drop editor.
-import { useParams } from 'react-router';
+// Exhibition editor (/exhibitions/new and /exhibitions/:id/edit). Only the curator and admins may open an
+// existing exhibition here; anyone else gets "Exhibition not found". The form sits on top, the artwork picker
+// on the left and the room plan on the right (stacked on phones). Artworks are dragged onto places (mouse or
+// keyboard), or tapped and then a place tapped. Saving: a new exhibition is created as a draft (POST) and the
+// address becomes /exhibitions/:id/edit; after that every save is a PATCH.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router';
+import {
+  DndContext,
+  DragOverlay,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
+import { createExhibition, updateExhibition } from '../api/exhibitions.js';
+import { getApiError } from '../api/http.js';
+import ArtworkPicker, { DragPreview } from '../components/editor/ArtworkPicker.jsx';
+import ExhibitionForm from '../components/editor/ExhibitionForm.jsx';
+import WallSlots from '../components/editor/WallSlots.jsx';
+import WallTextEditor from '../components/editor/WallTextEditor.jsx';
+import ExhibitionNotFound from '../components/exhibitions/ExhibitionNotFound.jsx';
+import Button from '../components/ui/Button.jsx';
+import ErrorMessage from '../components/ui/ErrorMessage.jsx';
+import Spinner from '../components/ui/Spinner.jsx';
+import { HIGHLIGHTS } from '../config/collection.js';
+import { useCollectionSearch } from '../hooks/useCollectionSearch.js';
+import { useExhibition } from '../hooks/useExhibition.js';
+import {
+  MIN_ITEMS_TO_PUBLISH,
+  artworkKey,
+  emptyEditor,
+  fromExhibition,
+  placeArtwork,
+  placeLabel,
+  placedItems,
+  removeItem,
+  slotOf,
+  toEditorErrors,
+  toPayload,
+  validateEditor,
+} from '../utils/editorState.js';
+
+const ARROWS = {
+  ArrowRight: { x: 1, y: 0 },
+  ArrowLeft: { x: -1, y: 0 },
+  ArrowDown: { x: 0, y: 1 },
+  ArrowUp: { x: 0, y: -1 },
+};
+
+const center = (rect) => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+
+// Keyboard dragging: each arrow key jumps to the nearest place in that direction (instead of moving a few
+// pixels), so the room plan can be walked with the keyboard.
+function placeKeyboardCoordinates(event, { context }) {
+  const direction = ARROWS[event.code];
+  const { collisionRect, droppableRects, droppableContainers } = context;
+  if (!direction || !collisionRect) return undefined;
+  event.preventDefault();
+
+  const from = center(collisionRect);
+  let best = null;
+  for (const container of droppableContainers.getEnabled()) {
+    const rect = droppableRects.get(container.id);
+    if (!rect) continue;
+    const to = center(rect);
+    const along = (to.x - from.x) * direction.x + (to.y - from.y) * direction.y;
+    if (along < 4) continue; // not in that direction
+    const across = Math.abs((to.x - from.x) * direction.y - (to.y - from.y) * direction.x);
+    const score = along + across * 2;
+    if (!best || score < best.score) best = { rect, score };
+  }
+  if (!best) return undefined;
+  return {
+    x: best.rect.left + (best.rect.width - collisionRect.width) / 2,
+    y: best.rect.top + (best.rect.height - collisionRect.height) / 2,
+  };
+}
+
+const titleOf = (active) => `“${active.data.current?.artwork?.title || 'Untitled'}”`;
+const placeOf = (over) => placeLabel(over.data.current.slot);
+
+const ACCESSIBILITY = {
+  screenReaderInstructions: {
+    draggable:
+      'Press Space to pick up the artwork. Use the arrow keys to move between the places on the room ' +
+      'plan, then press Space or Enter to hang it there, or Escape to cancel. You can also press Enter on ' +
+      'an artwork and then on a place.',
+  },
+  announcements: {
+    onDragStart: ({ active }) => `Picked up ${titleOf(active)}.`,
+    onDragOver: ({ active, over }) =>
+      over
+        ? `${titleOf(active)} is over ${placeOf(over)}.`
+        : `${titleOf(active)} is not over a place.`,
+    onDragEnd: ({ active, over }) =>
+      over
+        ? `${titleOf(active)} now hangs on ${placeOf(over)}.`
+        : `${titleOf(active)} was dropped outside the room plan.`,
+    onDragCancel: ({ active }) => `Stopped moving ${titleOf(active)}.`,
+  },
+};
+
+function EditorSkeleton() {
+  return (
+    <div className="animate-pulse space-y-6" aria-busy="true">
+      <Spinner label="Loading the exhibition…" />
+      <div className="h-10 w-1/2 rounded bg-cream-dark" />
+      <div className="h-32 rounded-xl bg-cream-dark" />
+      <div className="grid gap-8 lg:grid-cols-2">
+        <div className="h-96 rounded-xl bg-cream-dark" />
+        <div className="h-96 rounded-xl bg-cream-dark" />
+      </div>
+    </div>
+  );
+}
+
+function SaveState({ isNew, dirty, status, children }) {
+  const statusText = status === 'published' ? 'Published' : 'Draft';
+  const saveText = isNew ? 'Not saved yet' : dirty ? 'Unsaved changes' : 'Saved';
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft sm:text-sm">
+      <span
+        className={`rounded-full px-2 py-0.5 text-xs ${
+          status === 'published' ? 'bg-ink text-cream' : 'border border-ink/25 text-ink'
+        }`}
+      >
+        {statusText}
+      </span>
+      <span role="status" className="inline-flex items-center gap-1.5">
+        <span
+          aria-hidden="true"
+          className={`h-2 w-2 rounded-full ${isNew || dirty ? 'bg-brass' : 'bg-ink/30'}`}
+        />
+        {saveText}
+      </span>
+      {children}
+    </div>
+  );
+}
+
+// exhibitionId: null for a new exhibition. initial: editor state (utils/editorState.js).
+function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [state, setState] = useState(initial);
+  const [status, setStatus] = useState(initialStatus);
+  const [savedPayload, setSavedPayload] = useState(() => JSON.stringify(toPayload(initial)));
+  const [errors, setErrors] = useState({});
+  const [saveError, setSaveError] = useState(location.state?.notice ?? '');
+  const [busy, setBusy] = useState(null); // 'save' | 'publish' | 'unpublish' while a request runs
+  const [selectedSlot, setSelectedSlot] = useState(null);
+  const [armed, setArmed] = useState(null); // artwork waiting for a tap on a place
+  const [dragged, setDragged] = useState(null); // artwork under the pointer
+  const [query, setQuery] = useState('');
+  const planRef = useRef(null);
+
+  const search = useCollectionSearch(query ? { q: query } : HIGHLIGHTS);
+
+  const payload = useMemo(() => toPayload(state), [state]);
+  const isNew = exhibitionId === null;
+  const dirty = isNew || JSON.stringify(payload) !== savedPayload;
+  const placed = placedItems(state.items);
+  const count = placed.length;
+  const published = status === 'published';
+  const tooFewToPublish = count < MIN_ITEMS_TO_PUBLISH;
+
+  // Leaving the page (reload, closing the tab) with unsaved work asks first
+  const hasWork = !isNew || count > 0 || state.title.trim() || state.description.trim();
+  useEffect(() => {
+    if (!dirty || !hasWork) return undefined;
+    const warn = (event) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty, hasWork]);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    // Space picks up; Enter stays a click, which arms the artwork for tap-to-place
+    useSensor(KeyboardSensor, {
+      coordinateGetter: placeKeyboardCoordinates,
+      keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Enter'] },
+    })
+  );
+
+  const setField = useCallback((field, value) => {
+    setState((old) => ({ ...old, [field]: value }));
+    setErrors(({ [field]: _removed, ...rest }) => rest);
+  }, []);
+
+  const clearWallTextErrors = () =>
+    setErrors((old) =>
+      Object.fromEntries(Object.entries(old).filter(([key]) => !key.startsWith('wallText.')))
+    );
+
+  function hang(artwork, slot) {
+    setState((old) => ({ ...old, items: placeArtwork(old.items, artwork, slot) }));
+    setSelectedSlot(slot);
+    setArmed(null);
+    clearWallTextErrors();
+    setErrors(({ items: _removed, ...rest }) => rest);
+  }
+
+  function handlePick(artwork) {
+    const key = artworkKey(artwork);
+    setArmed((old) => (old && artworkKey(old) === key ? null : artwork));
+  }
+
+  function handleSelectSlot(slot) {
+    if (armed) hang(armed, slot);
+    else setSelectedSlot(slot);
+  }
+
+  function handleRemove(slot) {
+    const removed = state.items[slot];
+    setState((old) => ({ ...old, items: removeItem(old.items, slot) }));
+    if (removed && armed && artworkKey(armed) === artworkKey(removed.artwork)) setArmed(null);
+    clearWallTextErrors();
+  }
+
+  function handleWallText(slot, text) {
+    setState((old) => ({
+      ...old,
+      items: { ...old.items, [slot]: { ...old.items[slot], wallText: text } },
+    }));
+    setErrors(({ [`wallText.${slot}`]: _removed, ...rest }) => rest);
+  }
+
+  function handleDragEnd({ active, over }) {
+    setDragged(null);
+    if (over) hang(active.data.current.artwork, over.data.current.slot);
+  }
+
+  async function save(action) {
+    const clientErrors = validateEditor(state);
+    if (Object.keys(clientErrors).length > 0) {
+      setErrors(clientErrors);
+      setSaveError('');
+      return;
+    }
+    const nextStatus = { publish: 'published', unpublish: 'draft' }[action];
+    setBusy(action);
+    setSaveError('');
+    setErrors({});
+
+    try {
+      if (isNew) {
+        const { coverMetObjectId, ...fields } = payload;
+        const created = await createExhibition(fields);
+        // The create endpoint takes no cover or status: those follow in a second request
+        const followUp = {};
+        if (coverMetObjectId !== null && coverMetObjectId !== created.coverMetObjectId) {
+          followUp.coverMetObjectId = coverMetObjectId;
+        }
+        if (nextStatus === 'published') followUp.status = 'published';
+        let notice = '';
+        if (Object.keys(followUp).length > 0) {
+          try {
+            await updateExhibition(created._id, followUp);
+          } catch (err) {
+            notice = `Saved as a draft, but the last step failed: ${getApiError(err).message}`;
+          }
+        }
+        if (nextStatus === 'published' && !notice) navigate(`/exhibitions/${created._id}`);
+        else navigate(`/exhibitions/${created._id}/edit`, { replace: true, state: { notice } });
+        return;
+      }
+
+      const result = await updateExhibition(
+        exhibitionId,
+        nextStatus ? { ...payload, status: nextStatus } : payload
+      );
+      if (nextStatus === 'published') {
+        navigate(`/exhibitions/${exhibitionId}`);
+        return;
+      }
+      setStatus(result.status);
+      setSavedPayload(JSON.stringify(payload));
+    } catch (err) {
+      const apiError = getApiError(err);
+      const fieldErrors = toEditorErrors(apiError.fieldErrors, payload);
+      setErrors(fieldErrors);
+      setSaveError(Object.keys(fieldErrors).length > 0 ? '' : apiError.message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const slotOfKey = useCallback((key) => slotOf(state.items, key), [state.items]);
+  const coverOptions = placed.filter((item) => item.artwork.source === 'met');
+  const selectedItem = selectedSlot === null ? undefined : state.items[selectedSlot];
+  const movingSelected =
+    Boolean(armed && selectedItem) && artworkKey(armed) === artworkKey(selectedItem.artwork);
+  const publishHint = published
+    ? tooFewToPublish && `A published exhibition needs at least ${MIN_ITEMS_TO_PUBLISH} artworks.`
+    : tooFewToPublish &&
+      `Add at least ${MIN_ITEMS_TO_PUBLISH} artworks to publish (${count}/${MIN_ITEMS_TO_PUBLISH} placed).`;
+
+  return (
+    <DndContext
+      sensors={sensors}
+      accessibility={ACCESSIBILITY}
+      onDragStart={({ active }) => {
+        setDragged(active.data.current.artwork);
+        setArmed(null);
+      }}
+      onDragEnd={handleDragEnd}
+      onDragCancel={() => setDragged(null)}
+    >
+      <div className="sticky top-16 z-20 -mx-4 border-b border-ink/10 bg-cream/95 px-4 py-3 backdrop-blur">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <h1 className="font-serif text-xl whitespace-nowrap text-ink sm:text-3xl">
+            {isNew ? 'New exhibition' : 'Edit exhibition'}
+          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            {!isNew && (
+              <Button variant="ghost" size="sm" to={`/exhibitions/${exhibitionId}`}>
+                View
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => save('save')}
+              loading={busy === 'save'}
+              disabled={Boolean(busy) || (published && tooFewToPublish)}
+              aria-describedby={publishHint ? 'editor-publish-hint' : undefined}
+            >
+              {published ? 'Save changes' : 'Save draft'}
+            </Button>
+            {published ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => save('unpublish')}
+                loading={busy === 'unpublish'}
+                disabled={Boolean(busy)}
+              >
+                Unpublish
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                onClick={() => save('publish')}
+                loading={busy === 'publish'}
+                disabled={Boolean(busy) || tooFewToPublish}
+                aria-describedby={publishHint ? 'editor-publish-hint' : undefined}
+              >
+                Publish
+              </Button>
+            )}
+          </div>
+        </div>
+        <SaveState isNew={isNew} dirty={dirty} status={status}>
+          {publishHint && <span id="editor-publish-hint">{publishHint}</span>}
+        </SaveState>
+      </div>
+
+      {/* Field errors show under their fields; this box points to them while any is left */}
+      <ErrorMessage
+        message={
+          saveError ||
+          (Object.keys(errors).length > 0 &&
+            'Some fields need a fix before saving. See the messages below.')
+        }
+        className="mt-4"
+      />
+
+      <section aria-labelledby="editor-details" className="mt-6">
+        <h2 id="editor-details" className="sr-only">
+          Exhibition details
+        </h2>
+        <ExhibitionForm
+          values={state}
+          coverOptions={coverOptions}
+          errors={errors}
+          onChange={setField}
+        />
+      </section>
+
+      <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start">
+        <section aria-labelledby="editor-picker">
+          <h2 id="editor-picker" className="mb-3 font-serif text-2xl text-ink">
+            Artworks
+          </h2>
+          <ArtworkPicker
+            search={{ ...search, query, onSearch: setQuery }}
+            slotOfKey={slotOfKey}
+            armedKey={armed ? artworkKey(armed) : null}
+            onPick={handlePick}
+          />
+        </section>
+
+        <section ref={planRef} aria-labelledby="editor-plan" className="scroll-mt-48">
+          <h2 id="editor-plan" className="font-serif text-2xl text-ink">
+            Room plan
+          </h2>
+          <p className="mt-1 mb-4 text-sm text-ink-soft">
+            {count} of 12 places filled. Drag artworks onto the walls; drag one onto another to swap
+            them.
+          </p>
+          {errors.items && <p className="mb-3 text-sm text-red-700">{errors.items}</p>}
+          <WallSlots
+            items={state.items}
+            selectedSlot={selectedSlot}
+            armed={Boolean(armed)}
+            onSelectSlot={handleSelectSlot}
+          />
+          <div className="mt-6">
+            <WallTextEditor
+              slot={selectedSlot}
+              item={selectedItem}
+              error={selectedSlot === null ? undefined : errors[`wallText.${selectedSlot}`]}
+              moving={movingSelected}
+              onChangeText={handleWallText}
+              onMove={() => setArmed(movingSelected ? null : selectedItem.artwork)}
+              onRemove={handleRemove}
+            />
+          </div>
+        </section>
+      </div>
+
+      {/* Tap-to-place: on phones the plan is further down, so the hint stays at the bottom of the screen */}
+      {armed && (
+        <div
+          role="status"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-brass/50 bg-cream/95 px-4 py-3 shadow-2xl backdrop-blur lg:inset-x-auto lg:right-6 lg:bottom-6 lg:max-w-sm lg:rounded-xl lg:border"
+        >
+          <p className="text-sm text-ink">
+            Tap a place on the plan to hang{' '}
+            <span className="font-medium">“{armed.title || 'Untitled'}”</span>.
+          </p>
+          <div className="mt-2 flex gap-2">
+            <Button
+              size="sm"
+              className="lg:hidden"
+              onClick={() => planRef.current?.scrollIntoView({ behavior: 'smooth' })}
+            >
+              Show plan
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => setArmed(null)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <DragOverlay dropAnimation={null}>
+        {dragged ? <DragPreview artwork={dragged} /> : null}
+      </DragOverlay>
+    </DndContext>
+  );
+}
+
+function ExistingExhibitionEditor({ id }) {
+  const { exhibition, loading, error, notFound, reload } = useExhibition(id);
+
+  if (notFound || (exhibition && !exhibition.canEdit)) return <ExhibitionNotFound />;
+  if (error) return <ErrorMessage message={error} onRetry={reload} />;
+  if (loading || !exhibition) return <EditorSkeleton />;
+  return (
+    <Editor
+      exhibitionId={id}
+      initial={fromExhibition(exhibition)}
+      initialStatus={exhibition.status}
+    />
+  );
+}
 
 export default function EditorPage() {
   const { id } = useParams();
-  const isNew = !id;
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-12">
-      <h1 className="font-serif text-4xl text-ink">
-        {isNew ? 'New exhibition' : 'Edit exhibition'}
-      </h1>
-      <p className="mt-3 text-ink-soft">
-        {isNew
-          ? 'The editor for a new exhibition will be here soon.'
-          : 'The editor for this exhibition will be here soon.'}
-      </p>
+    <main className="mx-auto max-w-6xl px-4 pt-2 pb-32 lg:pb-12">
+      {id ? (
+        <ExistingExhibitionEditor key={id} id={id} />
+      ) : (
+        <Editor key="new" initial={emptyEditor()} />
+      )}
     </main>
   );
 }
