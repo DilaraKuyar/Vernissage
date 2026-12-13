@@ -17,7 +17,7 @@ import {
 } from '@dnd-kit/core';
 import { createExhibition, updateExhibition } from '../api/exhibitions.js';
 import { getApiError } from '../api/http.js';
-import { getUserArtworkUsage } from '../api/userArtworks.js';
+import { getUserArtworkUsage, updateUserArtwork } from '../api/userArtworks.js';
 import ArtworkPicker, { DragPreview } from '../components/editor/ArtworkPicker.jsx';
 import ExhibitionForm from '../components/editor/ExhibitionForm.jsx';
 import PhotoStudio from '../components/editor/PhotoStudio.jsx';
@@ -50,6 +50,7 @@ import {
   toPreviewExhibition,
   validateEditor,
   withoutUserArtwork,
+  withUpdatedArtwork,
 } from '../utils/editorState.js';
 
 const ARROWS = {
@@ -167,6 +168,7 @@ function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
   const [query, setQuery] = useState('');
   const [pickerTab, setPickerTab] = useState('collection'); // 'collection' | 'photos'
   const [studioOpen, setStudioOpen] = useState(false);
+  const [editingPhoto, setEditingPhoto] = useState(null); // a My photos artwork open in PhotoStudio
   const [previewOpen, setPreviewOpen] = useState(false);
   const planRef = useRef(null);
   const leavingAfterSave = useRef(false); // our own navigation after a save is not "leaving unsaved work"
@@ -255,8 +257,31 @@ function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
     setErrors(({ [`wallText.${slot}`]: _removed, ...rest }) => rest);
   }
 
-  // A photo saved in PhotoStudio waits for a tap on a place (it can also be dragged from My photos)
+  // An edited photo keeps its id: the list and every place it hangs here show the new version at once
+  // (its image address has a new ?v=, so the browser and the 3D preview load the new picture)
+  function showEditedPhoto(saved) {
+    const artwork = fromUserArtwork(saved, user?.username);
+    myPhotos.replace(artwork);
+    setState((old) => ({ ...old, items: withUpdatedArtwork(old.items, artwork) }));
+    if (armed?.userArtworkId === artwork.userArtworkId) setArmed(artwork);
+  }
+
+  async function handleRenamePhoto(artwork, title) {
+    showEditedPhoto(await updateUserArtwork(artwork.userArtworkId, { title }));
+  }
+
+  function closeStudio() {
+    setStudioOpen(false);
+    setEditingPhoto(null);
+  }
+
+  // A new photo saved in PhotoStudio waits for a tap on a place (it can also be dragged from My photos)
   function handlePhotoSaved(saved) {
+    if (editingPhoto) {
+      showEditedPhoto(saved);
+      closeStudio();
+      return;
+    }
     const artwork = fromUserArtwork(saved, user?.username);
     setStudioOpen(false);
     myPhotos.add(artwork);
@@ -476,6 +501,11 @@ function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
             onUpload={() => setStudioOpen(true)}
             loadPhotoUsage={(artwork) => getUserArtworkUsage(artwork.userArtworkId)}
             onDeletePhoto={handleDeletePhoto}
+            onEditPhoto={(artwork) => {
+              setEditingPhoto(artwork);
+              setStudioOpen(true);
+            }}
+            onRenamePhoto={handleRenamePhoto}
           />
         </section>
 
@@ -535,9 +565,10 @@ function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
 
       <PhotoStudio
         open={studioOpen}
-        onClose={() => setStudioOpen(false)}
+        onClose={closeStudio}
         onSave={handlePhotoSaved}
-        saveLabel="Save and hang"
+        editArtwork={editingPhoto}
+        saveLabel={editingPhoto ? 'Save changes' : 'Save and hang'}
       />
 
       <Modal open={previewOpen} onClose={() => setPreviewOpen(false)} title="3D preview" fullScreen>

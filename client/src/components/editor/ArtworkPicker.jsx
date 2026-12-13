@@ -1,6 +1,7 @@
 // Left side of the editor, in two tabs: "Collection" searches the Met (B's SearchBar and ArtworkGrid, with the
-// "incomplete" note) and "My photos" lists the user's PhotoStudio artworks, each with a delete button that asks
-// first. "Upload your own photo" opens PhotoStudio (the page owns it). Cards can be dragged onto a place of the
+// "incomplete" note) and "My photos" lists the user's PhotoStudio artworks, each with an edit button (opens
+// PhotoStudio with the saved photo; older photos without one can only get a new title) and a delete button
+// that asks first. "Upload your own photo" opens PhotoStudio (the page owns it). Cards can be dragged onto a place of the
 // room plan, or tapped and then a place tapped (the way to do it on phones). An artwork already in the room is
 // marked with its place: picking it moves it. The page loads the data and passes it in.
 import { useId, useRef, useState } from 'react';
@@ -12,6 +13,7 @@ import ArtworkGrid from '../collection/ArtworkGrid.jsx';
 import SearchBar from '../collection/SearchBar.jsx';
 import Button from '../ui/Button.jsx';
 import DeletePhotoDialog from './DeletePhotoDialog.jsx';
+import RenamePhotoDialog from './RenamePhotoDialog.jsx';
 import ErrorMessage from '../ui/ErrorMessage.jsx';
 import Spinner from '../ui/Spinner.jsx';
 
@@ -115,7 +117,10 @@ function CollectionTab({ search, renderCard }) {
   );
 }
 
-function PhotosTab({ photos, renderCard, onAskDelete, onUpload }) {
+const iconButton =
+  'rounded-full bg-cream/90 p-1.5 shadow-sm hover:bg-cream focus-visible:outline-2 focus-visible:outline-brass';
+
+function PhotosTab({ photos, renderCard, onAskDelete, onEdit, onUpload }) {
   const { items, max, loading, error, onRetry } = photos;
   if (loading && items.length === 0) return <Spinner label="Loading your photos…" />;
   if (error) return <ErrorMessage message={error} onRetry={onRetry} />;
@@ -142,25 +147,48 @@ function PhotosTab({ photos, renderCard, onAskDelete, onUpload }) {
           {items.map((artwork) => (
             <li key={artwork.userArtworkId} className="relative">
               {renderCard(artwork)}
-              <button
-                type="button"
-                onClick={() => onAskDelete(artwork)}
-                aria-label={`Delete “${artwork.title || 'Untitled'}”`}
-                className="absolute top-1.5 right-1.5 rounded-full bg-cream/90 p-1.5 text-red-700 shadow-sm hover:bg-cream focus-visible:outline-2 focus-visible:outline-brass"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                  className="size-4"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
+              <div className="absolute top-1.5 right-1.5 flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onEdit(artwork)}
+                  aria-label={`${artwork.hasOriginal ? 'Edit' : 'Edit title of'} “${artwork.title || 'Untitled'}”`}
+                  title={artwork.hasOriginal ? 'Edit' : 'Edit title'}
+                  className={`${iconButton} text-ink`}
                 >
-                  <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
-                </svg>
-              </button>
+                  <svg
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    className="size-4"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onAskDelete(artwork)}
+                  aria-label={`Delete “${artwork.title || 'Untitled'}”`}
+                  title="Delete"
+                  className={`${iconButton} text-red-700`}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    className="size-4"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+                  </svg>
+                </button>
+              </div>
             </li>
           ))}
         </ul>
@@ -179,7 +207,8 @@ const TABS = [
 // tab / onTabChange: 'collection' | 'photos'. slotOfKey(itemKey): place or null.
 // armedKey: itemKey of the artwork waiting for a tap on a place. onPick(artwork): a card was tapped.
 // onUpload(): open PhotoStudio. loadPhotoUsage(artwork): Promise of GET /user-artworks/:id/usage, shown in the
-// delete dialog. onDeletePhoto(artwork): Promise, deletes a user artwork.
+// delete dialog. onDeletePhoto(artwork): Promise, deletes a user artwork. onEditPhoto(artwork): open PhotoStudio
+// to edit it. onRenamePhoto(artwork, title): Promise, for photos saved without an original.
 export default function ArtworkPicker({
   search,
   photos,
@@ -191,9 +220,12 @@ export default function ArtworkPicker({
   onUpload,
   loadPhotoUsage,
   onDeletePhoto,
+  onEditPhoto,
+  onRenamePhoto,
 }) {
   const baseId = useId();
   const [toDelete, setToDelete] = useState(null);
+  const [toRename, setToRename] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [usage, setUsage] = useState({ loading: false, error: '', data: null });
@@ -319,6 +351,9 @@ export default function ArtworkPicker({
             photos={photos}
             renderCard={renderCard}
             onAskDelete={askDelete}
+            onEdit={(artwork) =>
+              artwork.hasOriginal ? onEditPhoto(artwork) : setToRename(artwork)
+            }
             onUpload={onUpload}
           />
         ) : (
@@ -334,6 +369,11 @@ export default function ArtworkPicker({
         error={deleteError}
         onCancel={closeDialog}
         onConfirm={confirmDelete}
+      />
+      <RenamePhotoDialog
+        artwork={toRename}
+        onSave={onRenamePhoto}
+        onClose={() => setToRename(null)}
       />
     </div>
   );

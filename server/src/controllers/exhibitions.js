@@ -6,7 +6,7 @@ import { Comment } from '../models/Comment.js';
 import { Exhibition, itemKeyOf, MIN_ITEMS_TO_PUBLISH } from '../models/Exhibition.js';
 import { Like } from '../models/Like.js';
 import { Reaction, REACTION_TYPES } from '../models/Reaction.js';
-import { UserArtwork } from '../models/UserArtwork.js';
+import { UserArtwork, userArtworkImageUrl } from '../models/UserArtwork.js';
 import { deleteExhibitionsWithActivity } from '../services/cleanup.js';
 import { getObjects, toArtworkSummary } from '../services/metService.js';
 import { ApiError } from '../utils/ApiError.js';
@@ -115,7 +115,7 @@ function userArtworkSummary(artwork, styleTitles) {
     department: '',
     styleMetObjectId: artwork.styleMetObjectId,
     styleTitle: styleTitles.get(artwork.styleMetObjectId) ?? null,
-    imageUrl: `/api/user-artworks/${artwork._id}/image`,
+    imageUrl: userArtworkImageUrl(artwork),
   };
 }
 

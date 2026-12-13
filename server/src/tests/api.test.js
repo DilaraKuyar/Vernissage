@@ -349,6 +349,152 @@ describe.skipIf(!TEST_URI)('Vernissage API', () => {
       expect(res.status).toBe(403);
     });
 
+    describe('editing (original photo + settings)', () => {
+      // A JPEG header that says 2000 x 1500 px (bigger than the 1024 px original may be)
+      const BIG_JPEG = Buffer.concat([
+        Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x05, 0xdc, 0x07, 0xd0]),
+        Buffer.alloc(40, 1),
+      ]);
+      const ORIGINAL = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60, 7)]);
+      const NEW_IMAGE = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(80, 9)]);
+
+      const uploadWithOriginal = (token, original = ORIGINAL, type = 'image/jpeg') =>
+        request(app)
+          .post('/api/user-artworks')
+          .set('Authorization', `Bearer ${token}`)
+          .field('title', 'Editable')
+          .field('styleMetObjectId', '1000')
+          .field('brushSize', '5')
+          .field('colorStrength', '0.6')
+          .field('grain', '0.2')
+          .attach('image', JPEG, { filename: 'art.jpg', contentType: 'image/jpeg' })
+          .attach('original', original, { filename: 'original.jpg', contentType: type });
+      const getOriginal = (token, id) => {
+        const req = request(app).get(`/api/user-artworks/${id}/original`);
+        return token ? req.set('Authorization', `Bearer ${token}`) : req;
+      };
+      const patch = (token, id) =>
+        request(app).patch(`/api/user-artworks/${id}`).set('Authorization', `Bearer ${token}`);
+
+      it('saves the original and settings, and only the owner can read the original', async () => {
+        const owner = await registerUser('painter');
+        const other = await registerUser('visitor');
+        const admin = await makeAdmin('boss');
+        const created = await uploadWithOriginal(owner.token);
+        expect(created.status).toBe(201);
+        expect(created.body).toMatchObject({
+          hasOriginal: true,
+          settings: { brushSize: 5, colorStrength: 0.6, grain: 0.2 },
+        });
+        expect(created.body.imageUrl).toMatch(/\/image\?v=\d+$/);
+
+        const own = await getOriginal(owner.token, created.body.id);
+        expect(own.status).toBe(200);
+        expect(own.headers['cache-control']).toBe('private, no-store');
+        expect(Buffer.compare(own.body, ORIGINAL)).toBe(0);
+        expect((await getOriginal(other.token, created.body.id)).status).toBe(403);
+        expect((await getOriginal(admin.token, created.body.id)).status).toBe(403);
+        expect((await getOriginal(null, created.body.id)).status).toBe(401);
+      });
+
+      it('never sends the original from list or exhibition endpoints', async () => {
+        const owner = await registerUser('painter');
+        const created = await uploadWithOriginal(owner.token);
+        const ex = await createExhibition(owner.token, [
+          ...metItems(2),
+          { source: 'user', userArtworkId: created.body.id, slot: 2 },
+        ]);
+        await publish(owner.token, ex._id);
+
+        const mine = await request(app)
+          .get('/api/user-artworks/mine')
+          .set('Authorization', `Bearer ${owner.token}`);
+        expect(mine.body.items[0].hasOriginal).toBe(true);
+        expect(mine.body.items[0].original).toBeUndefined();
+        expect(mine.body.items[0].image).toBeUndefined();
+
+        const detail = await request(app).get(`/api/exhibitions/${ex._id}`);
+        const item = detail.body.items.find((i) => i.artwork.source === 'user');
+        expect(item.artwork.imageUrl).toBe(created.body.imageUrl);
+        expect(JSON.stringify(detail.body)).not.toContain('"original"');
+      });
+
+      it('rejects an original that is not a JPEG, over 1 MB or over 1024 px (400)', async () => {
+        const u = await registerUser('painter');
+        const png = await uploadWithOriginal(u.token, Buffer.from('not a jpeg'), 'image/png');
+        expect(png.status).toBe(400);
+        const huge = Buffer.concat([JPEG, Buffer.alloc(1024 * 1024, 1)]);
+        expect((await uploadWithOriginal(u.token, huge)).status).toBe(400);
+        const big = await uploadWithOriginal(u.token, BIG_JPEG);
+        expect(big.status).toBe(400);
+        expect(big.body.error.message).toMatch(/1024 px/);
+      });
+
+      it('lets the owner replace the image and settings, keeping the id (others get 403)', async () => {
+        const owner = await registerUser('painter');
+        const other = await registerUser('visitor');
+        const admin = await makeAdmin('boss');
+        const created = await uploadWithOriginal(owner.token);
+        const id = created.body.id;
+
+        const forbidden = await patch(other.token, id).field('title', 'Mine now');
+        expect(forbidden.status).toBe(403);
+        expect((await patch(admin.token, id).field('title', 'Admin edit')).status).toBe(403);
+
+        await new Promise((resolve) => setTimeout(resolve, 5)); // so updatedAt surely changes
+        const edited = await patch(owner.token, id)
+          .field('title', 'Edited')
+          .field('brushSize', '3')
+          .attach('image', NEW_IMAGE, { filename: 'art.jpg', contentType: 'image/jpeg' });
+        expect(edited.status).toBe(200);
+        expect(edited.body).toMatchObject({
+          id,
+          title: 'Edited',
+          settings: { brushSize: 3, colorStrength: 0.6, grain: 0.2 },
+        });
+        expect(edited.body.imageUrl).not.toBe(created.body.imageUrl);
+
+        const image = await request(app).get(`/api/user-artworks/${id}/image`);
+        expect(Buffer.compare(image.body, NEW_IMAGE)).toBe(0);
+
+        const notJpeg = await patch(owner.token, id).attach('image', Buffer.from('hello'), {
+          filename: 'a.txt',
+          contentType: 'text/plain',
+        });
+        expect(notJpeg.status).toBe(400);
+      });
+
+      it('lets an old artwork without an original change only its title', async () => {
+        const owner = await registerUser('painter');
+        const old = await upload(owner.token, JPEG);
+        expect(old.body.hasOriginal).toBe(false);
+
+        const image = await patch(owner.token, old.body.id).attach('image', NEW_IMAGE, {
+          filename: 'art.jpg',
+          contentType: 'image/jpeg',
+        });
+        expect(image.status).toBe(400);
+        expect(image.body.error.code).toBe('NO_ORIGINAL');
+
+        const title = await patch(owner.token, old.body.id).send({ title: 'Renamed' });
+        expect(title.status).toBe(200);
+        expect(title.body.title).toBe('Renamed');
+        expect((await getOriginal(owner.token, old.body.id)).status).toBe(404);
+      });
+
+      it('deletes the original together with the artwork', async () => {
+        const owner = await registerUser('painter');
+        const created = await uploadWithOriginal(owner.token);
+        const del = await request(app)
+          .delete(`/api/user-artworks/${created.body.id}`)
+          .set('Authorization', `Bearer ${owner.token}`);
+        expect(del.status).toBe(204);
+        expect((await getOriginal(owner.token, created.body.id)).status).toBe(404);
+        const { UserArtwork } = await import('../models/UserArtwork.js');
+        expect(await UserArtwork.collection.countDocuments({})).toBe(0);
+      });
+    });
+
     it('rejects the 21st artwork (400)', async () => {
       const u = await registerUser('painter');
       // Put 20 artworks straight into the database (uploading 20 files one by one is too slow)
