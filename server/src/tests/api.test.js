@@ -65,6 +65,15 @@ async function makeAdmin(name) {
   return { token: res.body.token, user: res.body.user };
 }
 
+function upload(token, buffer, filename = 'art.jpg', contentType = 'image/jpeg') {
+  return request(app)
+    .post('/api/user-artworks')
+    .set('Authorization', `Bearer ${token}`)
+    .field('title', 'My painting')
+    .field('styleMetObjectId', '1000')
+    .attach('image', buffer, { filename, contentType });
+}
+
 const metItems = (n) =>
   Array.from({ length: n }, (_, i) => ({ source: 'met', metObjectId: 1000 + i, slot: i }));
 
@@ -262,14 +271,6 @@ describe.skipIf(!TEST_URI)('Vernissage API', () => {
   });
 
   describe('User artworks', () => {
-    const upload = (token, buffer, filename = 'art.jpg', contentType = 'image/jpeg') =>
-      request(app)
-        .post('/api/user-artworks')
-        .set('Authorization', `Bearer ${token}`)
-        .field('title', 'My painting')
-        .field('styleMetObjectId', '1000')
-        .attach('image', buffer, { filename, contentType });
-
     it('rejects a non-image file (400)', async () => {
       const u = await registerUser('painter');
       const res = await upload(u.token, Buffer.from('hello'), 'note.txt', 'text/plain');
@@ -362,5 +363,179 @@ describe.skipIf(!TEST_URI)('Vernissage API', () => {
       const res = await upload(u.token, JPEG);
       expect(res.status).toBe(400);
     });
+  });
+
+  describe('Account (/api/users/me)', () => {
+    const as = (token, req) => req.set('Authorization', `Bearer ${token}`);
+    const react = (token, exhibitionId, itemKey, type = 'moving') =>
+      as(
+        token,
+        request(app).post(
+          `/api/exhibitions/${exhibitionId}/items/${encodeURIComponent(itemKey)}/reactions`
+        )
+      ).send({ type });
+
+    it('returns the profile with counts and never the password hash', async () => {
+      const u = await registerUser('painter');
+      const ex = await createExhibition(u.token);
+      await publish(u.token, ex._id);
+      await createExhibition(u.token);
+      await upload(u.token, JPEG);
+
+      const res = await as(u.token, request(app).get('/api/users/me'));
+      expect(res.status).toBe(200);
+      expect(res.body.user).toMatchObject({ username: 'painter', email: 'painter@test.dev' });
+      expect(res.body.user.createdAt).toBeTruthy();
+      expect(res.body.stats).toEqual({ exhibitions: 2, publishedExhibitions: 1, photos: 1 });
+      expect(JSON.stringify(res.body)).not.toContain('passwordHash');
+    });
+
+    it('needs a login (401)', async () => {
+      expect((await request(app).get('/api/users/me')).status).toBe(401);
+    });
+
+    it('changes the username, with the register rules and 409 for a taken one', async () => {
+      const u = await registerUser('painter');
+      await registerUser('taken');
+
+      const ok = await as(u.token, request(app).patch('/api/users/me')).send({
+        username: ' renamed ',
+      });
+      expect(ok.status).toBe(200);
+      expect(ok.body.user.username).toBe('renamed');
+
+      const short = await as(u.token, request(app).patch('/api/users/me')).send({ username: 'ab' });
+      expect(short.status).toBe(400);
+      expect(short.body.error.details[0].path).toBe('username');
+
+      const dup = await as(u.token, request(app).patch('/api/users/me')).send({
+        username: 'taken',
+      });
+      expect(dup.status).toBe(409);
+      expect(dup.body.error.details[0].path).toBe('username');
+    });
+
+    it('changes the password only with the right current password', async () => {
+      const u = await registerUser('painter');
+      const url = '/api/users/me/password';
+
+      const wrong = await as(u.token, request(app).patch(url)).send({
+        currentPassword: 'not-my-password',
+        newPassword: 'brandnew123',
+      });
+      expect(wrong.status).toBe(400);
+      expect(wrong.body.error.details).toEqual([
+        { path: 'currentPassword', message: 'Current password is incorrect' },
+      ]);
+
+      const short = await as(u.token, request(app).patch(url)).send({
+        currentPassword: 'password123',
+        newPassword: 'short',
+      });
+      expect(short.status).toBe(400);
+
+      const ok = await as(u.token, request(app).patch(url)).send({
+        currentPassword: 'password123',
+        newPassword: 'brandnew123',
+      });
+      expect(ok.status).toBe(204);
+
+      const login = (password) =>
+        request(app).post('/api/auth/login').send({ email: 'painter@test.dev', password });
+      expect((await login('password123')).status).toBe(401);
+      expect((await login('brandnew123')).status).toBe(200);
+    });
+
+    it('does not delete the account with a wrong password', async () => {
+      const u = await registerUser('painter');
+      const res = await as(u.token, request(app).delete('/api/users/me')).send({
+        password: 'nope',
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.error.details[0].path).toBe('password');
+      expect(await User.exists({ _id: u.user._id })).toBeTruthy();
+    });
+
+    it('does not let the last admin delete their account', async () => {
+      const admin = await makeAdmin('boss');
+      const res = await as(admin.token, request(app).delete('/api/users/me')).send({
+        password: 'password123',
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('LAST_ADMIN');
+
+      // With a second admin it works
+      await makeAdmin('boss2');
+      const again = await as(admin.token, request(app).delete('/api/users/me')).send({
+        password: 'password123',
+      });
+      expect(again.status).toBe(204);
+    });
+
+    // About 25 requests to the database: more than the default 5 s on Atlas
+    it('deletes everything the user made and lowers the counters of what they liked', async () => {
+      const { Comment } = await import('../models/Comment.js');
+      const { Exhibition } = await import('../models/Exhibition.js');
+      const { Like } = await import('../models/Like.js');
+      const { Reaction } = await import('../models/Reaction.js');
+      const { UserArtwork } = await import('../models/UserArtwork.js');
+
+      const leaving = await registerUser('leaving');
+      const staying = await registerUser('staying');
+
+      // The leaving user's published exhibition with their photo; the other user likes, comments, reacts
+      const photo = await upload(leaving.token, JPEG);
+      const theirs = await createExhibition(leaving.token, [
+        ...metItems(2),
+        { source: 'user', userArtworkId: photo.body.id, slot: 2 },
+      ]);
+      expect((await publish(leaving.token, theirs._id)).status).toBe(200);
+      await as(staying.token, request(app).post(`/api/exhibitions/${theirs._id}/like`));
+      await as(staying.token, request(app).post(`/api/exhibitions/${theirs._id}/comments`)).send({
+        text: 'Lovely',
+      });
+      await react(staying.token, theirs._id, `user:${photo.body.id}`);
+
+      // The other user's exhibition, which the leaving user likes, comments on and reacts to
+      const mine = await createExhibition(staying.token);
+      await publish(staying.token, mine._id);
+      await as(leaving.token, request(app).post(`/api/exhibitions/${mine._id}/like`));
+      await as(staying.token, request(app).post(`/api/exhibitions/${mine._id}/like`));
+      await as(leaving.token, request(app).post(`/api/exhibitions/${mine._id}/comments`)).send({
+        text: 'Nice',
+      });
+      await as(staying.token, request(app).post(`/api/exhibitions/${mine._id}/comments`)).send({
+        text: 'Thanks',
+      });
+      await react(leaving.token, mine._id, 'met:1000', 'surprising');
+      await react(staying.token, mine._id, 'met:1001');
+      expect((await Exhibition.findById(mine._id)).likesCount).toBe(2);
+
+      const del = await as(leaving.token, request(app).delete('/api/users/me')).send({
+        password: 'password123',
+      });
+      expect(del.status).toBe(204);
+
+      // Gone: the user, their exhibition with all its activity, their photo, their activity elsewhere
+      expect(await User.exists({ _id: leaving.user._id })).toBeNull();
+      expect(await Exhibition.exists({ _id: theirs._id })).toBeNull();
+      expect(await UserArtwork.countDocuments({ owner: leaving.user._id })).toBe(0);
+      expect(await Like.countDocuments({ exhibition: theirs._id })).toBe(0);
+      expect(await Comment.countDocuments({ exhibition: theirs._id })).toBe(0);
+      expect(await Reaction.countDocuments({ exhibition: theirs._id })).toBe(0);
+      expect(await Like.countDocuments({ user: leaving.user._id })).toBe(0);
+      expect(await Comment.countDocuments({ author: leaving.user._id })).toBe(0);
+      expect(await Reaction.countDocuments({ voterKey: `u:${leaving.user._id}` })).toBe(0);
+
+      // Kept: the other user's exhibition and activity, with the like counter one lower
+      const kept = await Exhibition.findById(mine._id);
+      expect(kept.likesCount).toBe(1);
+      expect(await Like.countDocuments({ exhibition: mine._id })).toBe(1);
+      expect(await Comment.countDocuments({ exhibition: mine._id })).toBe(1);
+      expect(await Reaction.countDocuments({ exhibition: mine._id })).toBe(1);
+
+      // The old token no longer works
+      expect((await as(leaving.token, request(app).get('/api/users/me'))).status).toBe(401);
+    }, 20_000);
   });
 });

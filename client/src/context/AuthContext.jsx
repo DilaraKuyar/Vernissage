@@ -104,9 +104,12 @@ export function AuthProvider({ children }) {
     setUser(null);
   }, []);
 
+  // After the profile page changes the account (for example the username)
+  const updateUser = useCallback((changed) => setUser(changed), []);
+
   const value = useMemo(
-    () => ({ user, loading, login, register, logout }),
-    [user, loading, login, register, logout]
+    () => ({ user, loading, login, register, logout, updateUser }),
+    [user, loading, login, register, logout, updateUser]
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;

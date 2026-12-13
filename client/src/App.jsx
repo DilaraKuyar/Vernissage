@@ -16,6 +16,7 @@ import HomePage from './pages/HomePage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import MyExhibitionsPage from './pages/MyExhibitionsPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
+import ProfilePage from './pages/ProfilePage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
 
 function Layout() {
@@ -75,6 +76,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <MyExhibitionsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="profile"
+          element={
+            <ProtectedRoute>
+              <ProfilePage />
             </ProtectedRoute>
           }
         />

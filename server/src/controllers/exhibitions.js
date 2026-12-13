@@ -7,6 +7,7 @@ import { Exhibition, itemKeyOf, MIN_ITEMS_TO_PUBLISH } from '../models/Exhibitio
 import { Like } from '../models/Like.js';
 import { Reaction, REACTION_TYPES } from '../models/Reaction.js';
 import { UserArtwork } from '../models/UserArtwork.js';
+import { deleteExhibitionsWithActivity } from '../services/cleanup.js';
 import { getObjects, toArtworkSummary } from '../services/metService.js';
 import { ApiError } from '../utils/ApiError.js';
 import { paginated } from '../utils/pagination.js';
@@ -335,12 +336,7 @@ export async function deleteExhibition(req, res) {
   const exhibition = await loadExhibition(req.params.id);
   assertCanEdit(req.user, exhibition);
 
-  await Promise.all([
-    Like.deleteMany({ exhibition: exhibition._id }),
-    Comment.deleteMany({ exhibition: exhibition._id }),
-    Reaction.deleteMany({ exhibition: exhibition._id }),
-  ]);
-  await exhibition.deleteOne();
+  await deleteExhibitionsWithActivity([exhibition._id]);
 
   res.status(204).end();
 }

@@ -7,7 +7,7 @@ import { User } from '../models/User.js';
 import { checkEmailDomain } from '../services/emailDomain.js';
 import { ApiError } from '../utils/ApiError.js';
 
-const SALT_ROUNDS = 10;
+export const SALT_ROUNDS = 10;
 
 function signToken(user) {
   return jwt.sign({ sub: user._id.toString(), role: user.role }, env.jwtSecret, {
@@ -15,7 +15,7 @@ function signToken(user) {
   });
 }
 
-function publicUser(user) {
+export function publicUser(user) {
   return {
     _id: user._id,
     username: user.username,

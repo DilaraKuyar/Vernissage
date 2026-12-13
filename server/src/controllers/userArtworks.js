@@ -2,8 +2,8 @@
 // When one is deleted, it is also removed from exhibitions together with its reactions, and a published
 // exhibition left with fewer than MIN_ITEMS_TO_PUBLISH artworks goes back to draft (the publish rule).
 import { Exhibition, MIN_ITEMS_TO_PUBLISH } from '../models/Exhibition.js';
-import { Reaction } from '../models/Reaction.js';
 import { MAX_USER_ARTWORKS, UserArtwork } from '../models/UserArtwork.js';
+import { removeUserArtworksFromExhibitions } from '../services/cleanup.js';
 import { ApiError } from '../utils/ApiError.js';
 
 // Checks the first bytes to see if the file is really a JPEG (FF D8 FF)
@@ -130,26 +130,7 @@ export async function getArtworkUsage(req, res) {
 // DELETE /api/user-artworks/:id
 export async function deleteUserArtwork(req, res) {
   const artwork = await loadOwnArtwork(req);
-  const itemKey = `user:${artwork._id}`;
-  const usedIn = await Exhibition.find({ 'items.userArtworkId': artwork._id }).distinct('_id');
-
-  // Remove it from every exhibition that uses it and delete its reactions
-  await Exhibition.updateMany(
-    { _id: { $in: usedIn } },
-    { $pull: { items: { userArtworkId: artwork._id } } }
-  );
-  await Reaction.deleteMany({ itemKey });
-
-  // A published exhibition may not have fewer artworks than the publish rule asks for
-  await Exhibition.updateMany(
-    {
-      _id: { $in: usedIn },
-      status: 'published',
-      $expr: { $lt: [{ $size: '$items' }, MIN_ITEMS_TO_PUBLISH] },
-    },
-    { $set: { status: 'draft' } }
-  );
-
+  await removeUserArtworksFromExhibitions([artwork._id]);
   await artwork.deleteOne();
   res.status(204).end();
 }

@@ -107,12 +107,17 @@ export default function Navbar() {
               <Button to="/exhibitions/new" size="sm">
                 New exhibition
               </Button>
-              <span
-                className="hidden max-w-48 truncate text-sm text-ink-soft lg:block"
-                title={`Logged in as ${user.username}`}
+              <NavLink
+                to="/profile"
+                className={({ isActive }) =>
+                  `max-w-32 truncate rounded-full px-2 py-1 lg:max-w-48 text-sm hover:text-ink focus-visible:outline-2 focus-visible:outline-brass ${
+                    isActive ? 'text-ink underline underline-offset-4' : 'text-ink-soft'
+                  }`
+                }
+                title={`Logged in as ${user.username}. Open your profile`}
               >
                 {user.username}
-              </span>
+              </NavLink>
               <Button variant="ghost" size="sm" onClick={handleLogout}>
                 Log out
               </Button>
@@ -167,7 +172,13 @@ export default function Navbar() {
                   </Button>
                   <div className="flex items-center justify-between gap-3">
                     <p className="min-w-0 truncate text-sm text-ink-soft">
-                      Logged in as <span className="font-medium text-ink">{user.username}</span>
+                      Logged in as{' '}
+                      <Link
+                        to="/profile"
+                        className="font-medium text-ink underline underline-offset-4 hover:text-brass"
+                      >
+                        {user.username}
+                      </Link>
                     </p>
                     <Button variant="secondary" size="sm" onClick={handleLogout}>
                       Log out
