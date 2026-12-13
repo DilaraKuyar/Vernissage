@@ -253,6 +253,7 @@ describe.skipIf(!TEST_URI)('Vernissage API', () => {
       expect(res.status).toBe(403);
     });
 
+    // About 20 round trips to the database: the default 5 s timeout is sometimes too short on Atlas
     it('sends a published exhibition left with fewer than 3 artworks back to draft', async () => {
       const u = await registerUser('painter');
       const created = await upload(u.token, JPEG);
@@ -295,7 +296,7 @@ describe.skipIf(!TEST_URI)('Vernissage API', () => {
       expect(await after(large._id)).toMatchObject({ status: 'published' });
       expect((await after(large._id)).items).toHaveLength(3);
       expect(await after(draft._id)).toMatchObject({ status: 'draft' });
-    });
+    }, 20_000);
 
     it("forbids reading the usage of someone else's artwork (403)", async () => {
       const a = await registerUser('painter');
