@@ -43,10 +43,14 @@ async function loadVisibleExhibition(id, user) {
   return exhibition;
 }
 
+// Someone else's draft answers 404 like it does for GET, so changing or deleting it does not reveal that
+// it exists; someone else's published exhibition (visible anyway) answers 403
 function assertCanEdit(user, exhibition) {
-  if (!isOwnerOrAdmin(user, exhibition)) {
-    throw new ApiError(403, 'FORBIDDEN', 'You can only change your own exhibitions');
+  if (isOwnerOrAdmin(user, exhibition)) return;
+  if (exhibition.status !== 'published') {
+    throw new ApiError(404, 'NOT_FOUND', 'Exhibition not found');
   }
+  throw new ApiError(403, 'FORBIDDEN', 'You can only change your own exhibitions');
 }
 
 // Checks that the artworks exist and that the user artworks belong to the exhibition owner

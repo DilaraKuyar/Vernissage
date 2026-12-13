@@ -611,15 +611,46 @@ function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
   );
 }
 
+// Someone else's exhibition that the visitor may see (it is published) but not change. A draft of someone
+// else stays "not found" (the server answers 404), so its existence never leaks.
+function NotYourExhibition({ exhibition }) {
+  return (
+    <div className="mx-auto max-w-xl py-16 text-center">
+      <p className="text-xs tracking-[0.3em] text-ink-soft uppercase">Not yours</p>
+      <h1 className="mt-3 font-serif text-3xl text-ink sm:text-4xl">
+        You can only edit your own exhibitions.
+      </h1>
+      <p className="mt-3 text-ink-soft">
+        “{exhibition.title}” was curated by {exhibition.owner?.username ?? 'someone else'}. You can
+        still visit it, or start an exhibition of your own.
+      </p>
+      <div className="mt-8 flex flex-wrap justify-center gap-3">
+        <Button to={`/exhibitions/${exhibition._id}`}>Visit the exhibition</Button>
+        <Button to="/exhibitions/new" variant="secondary">
+          New exhibition
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function ExistingExhibitionEditor({ id }) {
   const { exhibition, loading, error, notFound, reload } = useExhibition(id);
   const showsEditor = Boolean(exhibition?.canEdit) && !notFound && !error;
+  const notYours = Boolean(exhibition) && !exhibition.canEdit;
   // The editor sets its own title once it is on screen
   useDocumentTitle(
-    showsEditor ? null : notFound || exhibition ? 'Exhibition not found' : 'Edit exhibition'
+    showsEditor
+      ? null
+      : notFound
+        ? 'Exhibition not found'
+        : notYours
+          ? "Can't edit this exhibition"
+          : 'Edit exhibition'
   );
 
-  if (notFound || (exhibition && !exhibition.canEdit)) return <ExhibitionNotFound />;
+  if (notFound) return <ExhibitionNotFound />;
+  if (notYours) return <NotYourExhibition exhibition={exhibition} />;
   if (error) return <ErrorMessage message={error} onRetry={reload} />;
   if (loading || !exhibition) return <EditorSkeleton />;
   return (

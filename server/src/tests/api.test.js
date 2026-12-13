@@ -190,7 +190,23 @@ describe.skipIf(!TEST_URI)('Vernissage API', () => {
       expect(res.body.error.code).toBe('VALIDATION_ERROR');
     });
 
-    it("forbids editing someone else's exhibition (403)", async () => {
+    it("forbids editing someone else's published exhibition (403)", async () => {
+      const owner = await registerUser('owner');
+      const other = await registerUser('other');
+      const ex = await createExhibition(owner.token);
+      await publish(owner.token, ex._id);
+      const res = await request(app)
+        .patch(`/api/exhibitions/${ex._id}`)
+        .set('Authorization', `Bearer ${other.token}`)
+        .send({ title: 'Hacked' });
+      expect(res.status).toBe(403);
+      const del = await request(app)
+        .delete(`/api/exhibitions/${ex._id}`)
+        .set('Authorization', `Bearer ${other.token}`);
+      expect(del.status).toBe(403);
+    });
+
+    it("answers 404, not 403, when changing someone else's draft (it stays secret)", async () => {
       const owner = await registerUser('owner');
       const other = await registerUser('other');
       const ex = await createExhibition(owner.token);
@@ -198,7 +214,18 @@ describe.skipIf(!TEST_URI)('Vernissage API', () => {
         .patch(`/api/exhibitions/${ex._id}`)
         .set('Authorization', `Bearer ${other.token}`)
         .send({ title: 'Hacked' });
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(404);
+      const del = await request(app)
+        .delete(`/api/exhibitions/${ex._id}`)
+        .set('Authorization', `Bearer ${other.token}`);
+      expect(del.status).toBe(404);
+      // The same as an id that does not exist at all
+      const none = await request(app)
+        .patch('/api/exhibitions/000000000000000000000000')
+        .set('Authorization', `Bearer ${other.token}`)
+        .send({ title: 'Hacked' });
+      expect(none.status).toBe(404);
+      expect(res.body.error).toEqual(none.body.error);
     });
 
     it('lets an admin edit any exhibition', async () => {

@@ -2,6 +2,7 @@
 import { useEffect } from 'react';
 import { Outlet, Route, Routes, useLocation } from 'react-router';
 import AdminRoute from './components/layout/AdminRoute.jsx';
+import FlashNotice from './components/layout/FlashNotice.jsx';
 import Footer from './components/layout/Footer.jsx';
 import Navbar from './components/layout/Navbar.jsx';
 import ProtectedRoute from './components/layout/ProtectedRoute.jsx';
@@ -42,6 +43,7 @@ function Layout() {
       <ServerWakeNotice />
       {/* A div, not <main>: every page renders its own <main> */}
       <div id="content" className="flex-1">
+        <FlashNotice />
         <Outlet />
       </div>
       <Footer />
