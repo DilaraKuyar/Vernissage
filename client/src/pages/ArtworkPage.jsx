@@ -84,7 +84,11 @@ export default function ArtworkPage() {
         return;
       }
       refs.push({ source: 'met', metObjectId: artwork.metObjectId, slot: freeSlot, wallText: '' });
-      await updateExhibition(exhibition._id, { items: refs });
+      // Sending items alone would reset the cover to the first Met artwork; keep the curator's choice
+      await updateExhibition(exhibition._id, {
+        items: refs,
+        coverMetObjectId: detail.coverMetObjectId ?? null,
+      });
       setMessage({
         type: 'ok',
         text: `Added to “${exhibition.title}” (wall slot ${freeSlot + 1}).`,
