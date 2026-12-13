@@ -5,6 +5,7 @@ import AdminRoute from './components/layout/AdminRoute.jsx';
 import Footer from './components/layout/Footer.jsx';
 import Navbar from './components/layout/Navbar.jsx';
 import ProtectedRoute from './components/layout/ProtectedRoute.jsx';
+import ServerWakeNotice from './components/layout/ServerWakeNotice.jsx';
 import AdminPage from './pages/AdminPage.jsx';
 import ArtworkPage from './pages/ArtworkPage.jsx';
 import CollectionPage from './pages/CollectionPage.jsx';
@@ -34,6 +35,7 @@ function Layout() {
         Skip to content
       </a>
       <Navbar />
+      <ServerWakeNotice />
       {/* A div, not <main>: every page renders its own <main> */}
       <div id="content" className="flex-1">
         <Outlet />
