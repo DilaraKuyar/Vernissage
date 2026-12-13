@@ -6,8 +6,17 @@ import morgan from 'morgan';
 import { env } from './config/env.js';
 import { ApiError } from './utils/ApiError.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import adminRoutes from './routes/admin.js';
+import authRoutes from './routes/auth.js';
+import collectionRoutes from './routes/collection.js';
+import commentRoutes from './routes/comments.js';
+import exhibitionRoutes from './routes/exhibitions.js';
+import userArtworkRoutes from './routes/userArtworks.js';
 
 const app = express();
+
+// Render is behind a proxy; this lets us see the real IP so rate limits work
+app.set('trust proxy', 1);
 
 // Allow frontend on Vercel to load proxied images and user artworks
 app.use(
@@ -22,15 +31,20 @@ app.use(
   })
 );
 
-app.use(morgan('dev'));
-app.use(express.json());
+if (env.nodeEnv !== 'test') app.use(morgan('dev'));
+app.use(express.json({ limit: '100kb' }));
 
 // Health check endpoint for Render deploy and waking up the server
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' });
 });
 
-// TODO: Mount feature routes here (auth, collection, exhibitions, comments, userArtworks, admin)
+app.use('/api/auth', authRoutes);
+app.use('/api/collection', collectionRoutes);
+app.use('/api/exhibitions', exhibitionRoutes);
+app.use('/api/comments', commentRoutes);
+app.use('/api/user-artworks', userArtworkRoutes);
+app.use('/api/admin', adminRoutes);
 
 // 404 handler for unknown routes
 app.use((req, res, next) => {

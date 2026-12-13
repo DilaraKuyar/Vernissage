@@ -1,6 +1,45 @@
-// [Kişi A] Kullanıcı eserleri rotaları (/api/user-artworks) — PDF Bölüm 6 & 8
-// POST   /          (user)         -> multipart/form-data (multer, JPEG, max 1 MB, kullanıcı başı max 20 eser) -> 201
-// GET    /mine      (user)         -> Kullanıcının eserleri (image Buffer olmadan, imageUrl ile)
-// GET    /:id/image (public)       -> Görselin kendisi (image/jpeg, Cache-Control: public, max-age=86400)
-// DELETE /:id       (owner, admin) -> 204 (bulunduğu sergilerden ve tepkileriyle birlikte kaldır)
-// Hazır olunca app.js içine app.use('/api/user-artworks', userArtworkRoutes) olarak bağla.
+// User artwork routes (/api/user-artworks)
+// POST   /          (user)          multipart/form-data, JPEG max 1 MB, max 20 per user -> 201
+// GET    /mine      (user)          my artworks (without the image data, with imageUrl)
+// GET    /:id/image (public)        the image itself (cached for one day)
+// DELETE /:id       (owner, admin)  204, also removed from exhibitions
+import { Router } from 'express';
+import multer from 'multer';
+import * as c from '../controllers/userArtworks.js';
+import { auth } from '../middleware/auth.js';
+import { validate } from '../middleware/validate.js';
+import { MAX_IMAGE_BYTES } from '../models/UserArtwork.js';
+import { ApiError } from '../utils/ApiError.js';
+import { uploadUserArtworkSchema } from '../validators/userArtworks.js';
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_IMAGE_BYTES, files: 1 },
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype !== 'image/jpeg') {
+      return cb(new ApiError(400, 'VALIDATION_ERROR', 'Only JPEG images are allowed'));
+    }
+    cb(null, true);
+  },
+});
+
+// Turns upload errors into our normal 400 error: multer limits (for example a file over 1 MB)
+// and broken multipart bodies that multer cannot read. Our own ApiErrors (JPEG only) pass as they are.
+function uploadImage(req, res, next) {
+  upload.single('image')(req, res, (err) => {
+    if (!err) return next();
+    if (err instanceof ApiError) return next(err);
+    const message =
+      err.code === 'LIMIT_FILE_SIZE' ? 'Image must be at most 1 MB' : 'Invalid file upload';
+    next(new ApiError(400, 'VALIDATION_ERROR', message));
+  });
+}
+
+const router = Router();
+
+router.post('/', auth, uploadImage, validate(uploadUserArtworkSchema), c.uploadUserArtwork);
+router.get('/mine', auth, c.listMyArtworks);
+router.get('/:id/image', c.getArtworkImage);
+router.delete('/:id', auth, c.deleteUserArtwork);
+
+export default router;

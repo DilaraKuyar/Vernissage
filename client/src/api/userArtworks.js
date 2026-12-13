@@ -1,1 +1,18 @@
-//.
+// API calls for the artworks users make in PhotoStudio (/api/user-artworks).
+import http from './http.js';
+
+// formData has: image (JPEG), title, styleMetObjectId. Returns { id, title, imageUrl, ... }
+export async function uploadUserArtwork(formData) {
+  const { data } = await http.post('/user-artworks', formData);
+  return data;
+}
+
+// Returns { items, max }
+export async function getMyArtworks() {
+  const { data } = await http.get('/user-artworks/mine');
+  return data;
+}
+
+export async function deleteUserArtwork(id) {
+  await http.delete(`/user-artworks/${id}`);
+}
