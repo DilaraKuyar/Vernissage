@@ -17,6 +17,7 @@ import {
 } from '@dnd-kit/core';
 import { createExhibition, updateExhibition } from '../api/exhibitions.js';
 import { getApiError } from '../api/http.js';
+import { getUserArtworkUsage } from '../api/userArtworks.js';
 import ArtworkPicker, { DragPreview } from '../components/editor/ArtworkPicker.jsx';
 import ExhibitionForm from '../components/editor/ExhibitionForm.jsx';
 import PhotoStudio from '../components/editor/PhotoStudio.jsx';
@@ -264,15 +265,20 @@ function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
     setArmed(artwork);
   }
 
-  // The server also takes the photo off every exhibition's walls, so it leaves this one and its saved state
+  // The server also takes the photo off every exhibition's walls, so it leaves this one and its saved state.
+  // If that leaves this published exhibition with too few artworks, the server makes it a draft again.
   async function handleDeletePhoto(artwork) {
     await myPhotos.remove(artwork.userArtworkId);
     const key = artworkKey(artwork);
     const slot = slotOf(state.items, key);
     if (slot !== null) setState((old) => ({ ...old, items: removeItem(old.items, slot) }));
-    setSavedPayload((old) =>
-      JSON.stringify(withoutUserArtwork(JSON.parse(old), artwork.userArtworkId))
-    );
+    const saved = JSON.parse(savedPayload);
+    const savedAfter = withoutUserArtwork(saved, artwork.userArtworkId);
+    setSavedPayload(JSON.stringify(savedAfter));
+    const wasHere = savedAfter.items.length < saved.items.length;
+    if (published && wasHere && savedAfter.items.length < MIN_ITEMS_TO_PUBLISH) {
+      setStatus('draft');
+    }
     if (armed && artworkKey(armed) === key) setArmed(null);
   }
 
@@ -468,6 +474,7 @@ function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
             armedKey={armed ? artworkKey(armed) : null}
             onPick={handlePick}
             onUpload={() => setStudioOpen(true)}
+            loadPhotoUsage={(artwork) => getUserArtworkUsage(artwork.userArtworkId)}
             onDeletePhoto={handleDeletePhoto}
           />
         </section>

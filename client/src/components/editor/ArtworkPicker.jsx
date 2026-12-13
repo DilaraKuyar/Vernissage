@@ -3,7 +3,7 @@
 // first. "Upload your own photo" opens PhotoStudio (the page owns it). Cards can be dragged onto a place of the
 // room plan, or tapped and then a place tapped (the way to do it on phones). An artwork already in the room is
 // marked with its place: picking it moves it. The page loads the data and passes it in.
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import { apiAssetUrl } from '../../api/collection.js';
 import { getApiError } from '../../api/http.js';
@@ -11,8 +11,8 @@ import { artworkKey, placeLabel } from '../../utils/editorState.js';
 import ArtworkGrid from '../collection/ArtworkGrid.jsx';
 import SearchBar from '../collection/SearchBar.jsx';
 import Button from '../ui/Button.jsx';
+import DeletePhotoDialog from './DeletePhotoDialog.jsx';
 import ErrorMessage from '../ui/ErrorMessage.jsx';
-import Modal from '../ui/Modal.jsx';
 import Spinner from '../ui/Spinner.jsx';
 
 // placedSlot: the place it hangs on (null if not in the room); armed: it waits for a tap on a place.
@@ -178,7 +178,8 @@ const TABS = [
 // photos: { items (editor artworks), max, loading, error, onRetry } for the user's PhotoStudio artworks.
 // tab / onTabChange: 'collection' | 'photos'. slotOfKey(itemKey): place or null.
 // armedKey: itemKey of the artwork waiting for a tap on a place. onPick(artwork): a card was tapped.
-// onUpload(): open PhotoStudio. onDeletePhoto(artwork): Promise, deletes a user artwork.
+// onUpload(): open PhotoStudio. loadPhotoUsage(artwork): Promise of GET /user-artworks/:id/usage, shown in the
+// delete dialog. onDeletePhoto(artwork): Promise, deletes a user artwork.
 export default function ArtworkPicker({
   search,
   photos,
@@ -188,12 +189,34 @@ export default function ArtworkPicker({
   armedKey,
   onPick,
   onUpload,
+  loadPhotoUsage,
   onDeletePhoto,
 }) {
   const baseId = useId();
   const [toDelete, setToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [usage, setUsage] = useState({ loading: false, error: '', data: null });
+  const usageRequest = useRef(0); // only the answer for the photo still on screen counts
+
+  async function checkUsage(artwork) {
+    const request = ++usageRequest.current;
+    setUsage({ loading: true, error: '', data: null });
+    try {
+      const data = await loadPhotoUsage(artwork);
+      if (request === usageRequest.current) setUsage({ loading: false, error: '', data });
+    } catch (err) {
+      if (request === usageRequest.current) {
+        setUsage({ loading: false, error: getApiError(err).message, data: null });
+      }
+    }
+  }
+
+  function askDelete(artwork) {
+    setToDelete(artwork);
+    setDeleteError('');
+    checkUsage(artwork);
+  }
   const full = !photos.loading && !photos.error && photos.items.length >= photos.max;
 
   const renderCard = (artwork) => {
@@ -210,6 +233,7 @@ export default function ArtworkPicker({
 
   function closeDialog() {
     if (deleting) return;
+    usageRequest.current += 1;
     setToDelete(null);
     setDeleteError('');
   }
@@ -294,7 +318,7 @@ export default function ArtworkPicker({
           <PhotosTab
             photos={photos}
             renderCard={renderCard}
-            onAskDelete={setToDelete}
+            onAskDelete={askDelete}
             onUpload={onUpload}
           />
         ) : (
@@ -302,22 +326,15 @@ export default function ArtworkPicker({
         )}
       </div>
 
-      <Modal open={Boolean(toDelete)} onClose={closeDialog} title="Delete this photo?">
-        <p className="text-ink-soft">
-          “<span className="font-medium text-ink">{toDelete?.title}</span>” will be deleted and
-          taken off the walls of every exhibition it hangs in, together with its reactions. This
-          cannot be undone.
-        </p>
-        <ErrorMessage message={deleteError} className="mt-4" />
-        <div className="mt-6 flex flex-wrap justify-end gap-3">
-          <Button variant="secondary" onClick={closeDialog} disabled={deleting}>
-            Cancel
-          </Button>
-          <Button variant="danger" onClick={confirmDelete} loading={deleting}>
-            Delete photo
-          </Button>
-        </div>
-      </Modal>
+      <DeletePhotoDialog
+        artwork={toDelete}
+        usage={usage}
+        onRetryUsage={() => checkUsage(toDelete)}
+        deleting={deleting}
+        error={deleteError}
+        onCancel={closeDialog}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }
