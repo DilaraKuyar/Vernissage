@@ -350,7 +350,7 @@ export async function addView(req, res) {
   const exhibition = await Exhibition.findOneAndUpdate(
     { _id: req.params.id, status: 'published' },
     { $inc: { viewsCount: 1 } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!exhibition) throw new ApiError(404, 'NOT_FOUND', 'Exhibition not found');
   res.json({ viewsCount: exhibition.viewsCount });
@@ -386,7 +386,7 @@ export async function toggleLike(req, res) {
   const updated = await Exhibition.findByIdAndUpdate(
     exhibition._id,
     { $inc: { likesCount: delta } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   res.json({ liked, likesCount: Math.max(0, updated.likesCount) });
 }
