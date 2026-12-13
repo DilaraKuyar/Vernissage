@@ -56,7 +56,16 @@ export default function Frame({
     >
       <mesh>
         <planeGeometry args={[width, height]} />
-        <meshStandardMaterial map={texture} roughness={0.85} />
+        {/* Without spotlights (narrow screens) the artwork glows a little with its own colors, so it is not
+            dimmer and flatter than on a wide screen. The emissive map is always set (intensity 0 with
+            spotlights), so switching between the two never needs a new shader. */}
+        <meshStandardMaterial
+          map={texture}
+          roughness={0.85}
+          emissive="#ffffff"
+          emissiveMap={texture}
+          emissiveIntensity={isNarrow ? theme.artworkGlowWithoutSpots : 0}
+        />
       </mesh>
     </FrameShell>
   );
