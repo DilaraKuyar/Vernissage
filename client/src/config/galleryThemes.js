@@ -19,6 +19,9 @@ export const THEMES = {
     fillIntensity: 6,
     spotColor: '#fff3df',
     spotIntensity: 26,
+    // Narrow screens have no spotlights; the artworks then light themselves this much (0-1) so they look
+    // about as bright as on a wide screen. Measured per theme against the spotlit room.
+    artworkGlowWithoutSpots: 0.45,
     frameWood: '#3a2618',
     benchSeat: '#7a5638',
     benchBase: '#2d2622',
@@ -45,6 +48,9 @@ export const THEMES = {
     fillIntensity: 1.5,
     spotColor: '#fff1dc',
     spotIntensity: 45,
+    // Narrow screens have no spotlights; the artworks then light themselves this much (0-1) so they look
+    // about as bright as on a wide screen. Measured per theme against the spotlit room.
+    artworkGlowWithoutSpots: 1,
     frameWood: '#1c130c',
     benchSeat: '#3e2c1f',
     benchBase: '#0e0d0f',
@@ -71,6 +77,9 @@ export const THEMES = {
     fillIntensity: 5,
     spotColor: '#ffdcae',
     spotIntensity: 30,
+    // Narrow screens have no spotlights; the artworks then light themselves this much (0-1) so they look
+    // about as bright as on a wide screen. Measured per theme against the spotlit room.
+    artworkGlowWithoutSpots: 0.55,
     frameWood: '#3b2414',
     benchSeat: '#6b4026',
     benchBase: '#2e2219',

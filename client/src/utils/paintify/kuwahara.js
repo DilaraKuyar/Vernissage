@@ -108,12 +108,32 @@ export function kuwahara(data, width, height, radius = 4) {
   return out;
 }
 
+// Kuwahara with a radius that need not be a whole number: blends the two nearest whole radii.
+// The preview works on a smaller copy, so its radius is the saved painting's radius times the scale.
+function kuwaharaAnyRadius(data, width, height, radius) {
+  const low = Math.floor(radius);
+  const t = radius - low;
+  const a = kuwahara(data, width, height, low);
+  if (t < 0.01) return a;
+  const b = kuwahara(data, width, height, low + 1);
+  for (let i = 0; i < a.length; i += 4) {
+    a[i] += (b[i] - a[i]) * t;
+    a[i + 1] += (b[i + 1] - a[i + 1]) * t;
+    a[i + 2] += (b[i + 2] - a[i + 2]) * t;
+  }
+  return a;
+}
+
 /**
  * Light canvas texture (grain). It changes data in place.
  * We use a fixed seed, so the same settings always give the same result.
+ * The grain is always made at the size of the saved painting. When the pixels are a smaller copy
+ * (scale < 1, the live preview), every pixel gets the average grain of the painting pixels it covers,
+ * so the preview shows what the saved painting looks like at that size.
  * @param {number} amount 0-1
+ * @param {number} scale  this copy's size / the saved painting's size (0-1)
  */
-export function addCanvasGrain(data, width, height, amount = 0.3) {
+export function addCanvasGrain(data, width, height, amount = 0.3, scale = 1) {
   if (amount <= 0) return data;
   let seed = 1337;
   const random = () => {
@@ -121,16 +141,56 @@ export function addCanvasGrain(data, width, height, amount = 0.3) {
     return seed / 4294967296;
   };
   const strength = amount * 28;
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      // Canvas weave: thin horizontal and vertical lines + random grain
-      const weave = (Math.sin(x * 1.7) + Math.sin(y * 1.7)) * 0.25;
-      const noise = (random() - 0.5 + weave) * strength;
-      const p = (y * width + x) * 4;
-      data[p] += noise;
-      data[p + 1] += noise;
-      data[p + 2] += noise;
+  // Canvas weave: thin horizontal and vertical lines + random grain
+  const grainAt = (x, y) =>
+    (random() - 0.5 + (Math.sin(x * 1.7) + Math.sin(y * 1.7)) * 0.25) * strength;
+
+  if (scale >= 1) {
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const noise = grainAt(x, y);
+        const p = (y * width + x) * 4;
+        data[p] += noise;
+        data[p + 1] += noise;
+        data[p + 2] += noise;
+      }
+    }
+    return data;
+  }
+
+  const fullWidth = Math.round(width / scale);
+  const fullHeight = Math.round(height / scale);
+  const sum = new Float32Array(width * height);
+  const count = new Uint16Array(width * height);
+  for (let y = 0; y < fullHeight; y += 1) {
+    const row = Math.min(height - 1, Math.floor((y * height) / fullHeight)) * width;
+    for (let x = 0; x < fullWidth; x += 1) {
+      const i = row + Math.min(width - 1, Math.floor((x * width) / fullWidth));
+      sum[i] += grainAt(x, y);
+      count[i] += 1;
     }
   }
+  for (let i = 0; i < sum.length; i += 1) {
+    const noise = count[i] ? sum[i] / count[i] : 0;
+    const p = i * 4;
+    data[p] += noise;
+    data[p + 1] += noise;
+    data[p + 2] += noise;
+  }
   return data;
+}
+
+/**
+ * Brush strokes + canvas grain, as one step.
+ * @param {Uint8ClampedArray} data  RGBA pixels (not changed)
+ * @param {{ brushSize: number, grain: number }} options  brush size in pixels of the saved painting
+ * @param {number} scale  this copy's size / the saved painting's size; 1 for the saved painting itself
+ * @returns {Uint8ClampedArray}
+ */
+export function paintStrokes(data, width, height, { brushSize = 4, grain = 0.3 } = {}, scale = 1) {
+  const pixels =
+    scale >= 1
+      ? kuwahara(data, width, height, Math.round(brushSize))
+      : kuwaharaAnyRadius(data, width, height, brushSize * scale);
+  return addCanvasGrain(pixels, width, height, grain, scale);
 }

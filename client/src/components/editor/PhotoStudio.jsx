@@ -30,7 +30,9 @@ import { useCollectionSearch } from '../../hooks/useCollectionSearch.js';
 import ArtworkGrid from '../collection/ArtworkGrid.jsx';
 import SearchBar from '../collection/SearchBar.jsx';
 
-const PREVIEW_MAX_SIDE = 512; // small copy for the live preview (fast)
+const PREVIEW_MAX_SIDE = 512; // small copy for the quick preview while the sliders move
+const QUICK_PREVIEW_DELAY = 150; // ms after the last change: the small copy, painted to look like the saved one
+const FULL_PREVIEW_DELAY = 500; // ms after the last change: the saved size itself, so the preview is exact
 const FINAL_MAX_SIDE = 1024; // size of the saved artwork (long side)
 const STYLE_SAMPLE_SIDE = 128; // enough pixels to get the painting's colors
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024; // photos up to 10 MB
@@ -112,9 +114,10 @@ async function photoToJpeg(photo) {
   return toJpegUnderLimit(canvas);
 }
 
-// JPEG quality 0.85 first; if the file is still over 1 MB we lower the quality
+// JPEG quality 0.92 first (keeps the brush edges and the canvas grain; a 1024 px painting is about 160 KB);
+// if the file is still over 1 MB we lower the quality
 async function toJpegUnderLimit(canvas) {
-  for (const quality of [0.85, 0.75, 0.65, 0.5]) {
+  for (const quality of [0.92, 0.85, 0.75, 0.65, 0.5]) {
     const blob = await canvasToBlob(canvas, quality);
     if (blob && blob.size <= MAX_UPLOAD_BYTES) return blob;
   }
@@ -239,6 +242,7 @@ export default function PhotoStudio({
   const photoChanged = useRef(false); // editing: a new photo replaces the saved original
 
   const [photoPreview, setPhotoPreview] = useState(null); // small ImageData
+  const [photoFull, setPhotoFull] = useState(null); // ImageData at the saved size (1024 px)
   const [photoName, setPhotoName] = useState('');
   const [styles, setStyles] = useState(STYLE_SUGGESTIONS);
   const [style, setStyle] = useState(initialStyle || STYLE_SUGGESTIONS[0]);
@@ -278,6 +282,7 @@ export default function PhotoStudio({
     setStyles(isNew ? [first, ...STYLE_SUGGESTIONS] : STYLE_SUGGESTIONS);
     setStyle(first || STYLE_SUGGESTIONS[0]);
     setPhotoPreview(null);
+    setPhotoFull(null);
     setPhotoName('');
     photoRef.current = null;
     photoChanged.current = false;
@@ -300,8 +305,7 @@ export default function PhotoStudio({
       .then((blob) => loadPhoto(blob))
       .then((photo) => {
         if (controller.signal.aborted) return;
-        photoRef.current = photo;
-        setPhotoPreview(toImageData(photo, PREVIEW_MAX_SIDE));
+        showPhoto(photo);
         setBusy('');
       })
       .catch((err) => {
@@ -367,28 +371,51 @@ export default function PhotoStudio({
     }
   }, [photoPreview]);
 
-  // Update the live preview when the photo, style or sliders change (250 ms later)
+  // Update the preview when the photo, style or sliders change. First the small copy, with the brush and
+  // the grain scaled down so it looks like the saved painting made smaller; then, once nothing has changed
+  // for a moment, the saved size itself (the canvas shows it smaller), so what you see is what is saved.
   useEffect(() => {
-    if (!open || !photoPreview || !styleData) return undefined;
+    if (!open || !photoPreview || !photoFull || !styleData) return undefined;
     let active = true;
-    const timer = setTimeout(async () => {
-      setBusy((b) => (b === 'saving' ? b : 'preview'));
-      try {
-        const result = await paint(photoPreview, styleData, options);
-        if (active && previewCanvas.current) {
-          drawPixels(previewCanvas.current, result.width, result.height, result.buffer);
-        }
-      } catch (err) {
-        if (active && err.message !== 'cancelled') setError(err.message);
-      } finally {
-        if (active) setBusy((b) => (b === 'preview' ? '' : b));
+    const scale = photoPreview.width / photoFull.width;
+    const render = async (pixels, pixelScale) => {
+      const result = await paint(pixels, styleData, { ...options, scale: pixelScale });
+      if (active && previewCanvas.current) {
+        drawPixels(previewCanvas.current, result.width, result.height, result.buffer);
       }
-    }, 250);
+    };
+    const fail = (err) => {
+      if (active && err.message !== 'cancelled') setError(err.message);
+    };
+    const quick = setTimeout(() => {
+      setBusy((b) => (b === 'saving' ? b : 'preview'));
+      const work = scale < 1 ? render(photoPreview, scale) : render(photoFull, 1);
+      work.catch(fail).finally(() => {
+        if (active && scale >= 1) setBusy((b) => (b === 'preview' ? '' : b));
+      });
+    }, QUICK_PREVIEW_DELAY);
+    const full =
+      scale < 1 &&
+      setTimeout(() => {
+        render(photoFull, 1)
+          .catch(fail)
+          .finally(() => {
+            if (active) setBusy((b) => (b === 'preview' ? '' : b));
+          });
+      }, FULL_PREVIEW_DELAY);
     return () => {
       active = false;
-      clearTimeout(timer);
+      clearTimeout(quick);
+      if (full) clearTimeout(full);
     };
-  }, [open, photoPreview, styleData, options, paint]);
+  }, [open, photoPreview, photoFull, styleData, options, paint]);
+
+  // A new photo: keep the full one for saving, a 1024 px copy (the saved size) and a small one for quick previews
+  function showPhoto(photo) {
+    photoRef.current = photo;
+    setPhotoPreview(toImageData(photo, PREVIEW_MAX_SIDE));
+    setPhotoFull(toImageData(photo, FINAL_MAX_SIDE));
+  }
 
   // The same checks for a chosen and a dropped file
   async function acceptFile(file) {
@@ -403,9 +430,8 @@ export default function PhotoStudio({
     }
     try {
       const photo = await loadPhoto(file);
-      photoRef.current = photo;
+      showPhoto(photo);
       photoChanged.current = true;
-      setPhotoPreview(toImageData(photo, PREVIEW_MAX_SIDE));
       setPhotoName(file.name);
       setShowOriginal(false);
       if (!title) setTitle(file.name.replace(/\.[^.]+$/, '').slice(0, 80) || 'My painting');
@@ -468,7 +494,7 @@ export default function PhotoStudio({
   }
 
   async function handleSave() {
-    if (!photoRef.current || !styleData) return;
+    if (!photoFull || !styleData) return;
     const cleanTitle = title.trim();
     if (!cleanTitle) {
       setError('Please give your painting a title.');
@@ -478,8 +504,7 @@ export default function PhotoStudio({
     setError('');
     try {
       // Make the final version at 1024 px
-      const full = toImageData(photoRef.current, FINAL_MAX_SIDE);
-      const result = await paint(full, styleData, options);
+      const result = await paint(photoFull, styleData, { ...options, scale: 1 });
       const canvas = document.createElement('canvas');
       drawPixels(canvas, result.width, result.height, result.buffer);
       const blob = await toJpegUnderLimit(canvas);
@@ -742,7 +767,7 @@ export default function PhotoStudio({
               <button
                 type="button"
                 onClick={handleSave}
-                disabled={!photoPreview || !styleData || saving}
+                disabled={!photoFull || !styleData || saving}
                 className="flex-1 rounded-lg bg-neutral-900 px-4 py-2 font-medium text-white hover:bg-neutral-700 disabled:opacity-40"
               >
                 {saving ? 'Saving…' : saveLabel}
