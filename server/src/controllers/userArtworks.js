@@ -1,6 +1,7 @@
 // User artworks (PhotoStudio results). Only JPEG up to 1 MB, max 20 per user.
-// When one is deleted, it is also removed from exhibitions together with its reactions.
-import { Exhibition } from '../models/Exhibition.js';
+// When one is deleted, it is also removed from exhibitions together with its reactions, and a published
+// exhibition left with fewer than MIN_ITEMS_TO_PUBLISH artworks goes back to draft (the publish rule).
+import { Exhibition, MIN_ITEMS_TO_PUBLISH } from '../models/Exhibition.js';
 import { Reaction } from '../models/Reaction.js';
 import { MAX_USER_ARTWORKS, UserArtwork } from '../models/UserArtwork.js';
 import { ApiError } from '../utils/ApiError.js';
@@ -30,6 +31,35 @@ async function loadArtwork(id) {
   const artwork = await UserArtwork.findById(id);
   if (!artwork) throw new ApiError(404, 'NOT_FOUND', 'Artwork not found');
   return artwork;
+}
+
+// Loads an artwork the logged-in user may manage (its owner or an admin)
+async function loadOwnArtwork(req) {
+  const artwork = await loadArtwork(req.params.id);
+  const isOwner = artwork.owner.toString() === req.user._id.toString();
+  if (!isOwner && req.user.role !== 'admin') {
+    throw new ApiError(403, 'FORBIDDEN', 'You can only manage your own artworks');
+  }
+  return artwork;
+}
+
+// The exhibitions that use an artwork, and which of them deleting it would send back to draft
+async function usageOf(artworkId) {
+  const exhibitions = await Exhibition.find({ 'items.userArtworkId': artworkId })
+    .select('title status items')
+    .sort({ title: 1 });
+  return exhibitions.map((exhibition) => {
+    const artworksLeft = exhibition.items.filter(
+      (item) => item.userArtworkId?.toString() !== artworkId.toString()
+    ).length;
+    return {
+      id: exhibition._id,
+      title: exhibition.title,
+      status: exhibition.status,
+      artworksLeft,
+      becomesDraft: exhibition.status === 'published' && artworksLeft < MIN_ITEMS_TO_PUBLISH,
+    };
+  });
 }
 
 // POST /api/user-artworks  (multipart/form-data, file field name: "image")
@@ -90,22 +120,35 @@ export async function getArtworkImage(req, res) {
   res.send(artwork.image);
 }
 
+// GET /api/user-artworks/:id/usage -> { exhibitions: [{ id, title, status, artworksLeft, becomesDraft }] }
+// What deleting the artwork would change, so the client can say it before asking to confirm.
+export async function getArtworkUsage(req, res) {
+  const artwork = await loadOwnArtwork(req);
+  res.json({ exhibitions: await usageOf(artwork._id), minItemsToPublish: MIN_ITEMS_TO_PUBLISH });
+}
+
 // DELETE /api/user-artworks/:id
 export async function deleteUserArtwork(req, res) {
-  const artwork = await loadArtwork(req.params.id);
-  const isOwner = artwork.owner.toString() === req.user._id.toString();
-  if (!isOwner && req.user.role !== 'admin') {
-    throw new ApiError(403, 'FORBIDDEN', 'You can only delete your own artworks');
-  }
-
+  const artwork = await loadOwnArtwork(req);
   const itemKey = `user:${artwork._id}`;
+  const usedIn = await Exhibition.find({ 'items.userArtworkId': artwork._id }).distinct('_id');
 
   // Remove it from every exhibition that uses it and delete its reactions
   await Exhibition.updateMany(
-    { 'items.userArtworkId': artwork._id },
+    { _id: { $in: usedIn } },
     { $pull: { items: { userArtworkId: artwork._id } } }
   );
   await Reaction.deleteMany({ itemKey });
+
+  // A published exhibition may not have fewer artworks than the publish rule asks for
+  await Exhibition.updateMany(
+    {
+      _id: { $in: usedIn },
+      status: 'published',
+      $expr: { $lt: [{ $size: '$items' }, MIN_ITEMS_TO_PUBLISH] },
+    },
+    { $set: { status: 'draft' } }
+  );
 
   await artwork.deleteOne();
   res.status(204).end();

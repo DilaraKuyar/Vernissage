@@ -2,7 +2,9 @@
 // POST   /          (user)          multipart/form-data, JPEG max 1 MB, max 20 per user -> 201
 // GET    /mine      (user)          my artworks (without the image data, with imageUrl)
 // GET    /:id/image (public)        the image itself (cached for one day)
-// DELETE /:id       (owner, admin)  204, also removed from exhibitions
+// GET    /:id/usage (owner, admin)  exhibitions that use it and which would go back to draft on delete
+// DELETE /:id       (owner, admin)  204, also removed from exhibitions; a published one left with fewer
+//                                   than 3 artworks goes back to draft
 import { Router } from 'express';
 import multer from 'multer';
 import * as c from '../controllers/userArtworks.js';
@@ -40,6 +42,7 @@ const router = Router();
 router.post('/', auth, uploadImage, validate(uploadUserArtworkSchema), c.uploadUserArtwork);
 router.get('/mine', auth, c.listMyArtworks);
 router.get('/:id/image', c.getArtworkImage);
+router.get('/:id/usage', auth, c.getArtworkUsage);
 router.delete('/:id', auth, c.deleteUserArtwork);
 
 export default router;
