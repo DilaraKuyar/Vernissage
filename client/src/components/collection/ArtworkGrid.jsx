@@ -1,6 +1,8 @@
 // Grid of artwork cards. It also shows the loading, error and empty states.
 // selectedIds: metObjectIds to mark as selected (for D's ArtworkPicker).
 // incomplete: shows a note that some artworks couldn't be loaded (from useCollectionSearch).
+// renderCard (optional): (artwork) => element, draws each card instead of ArtworkCard (the editor's
+// draggable cards); the loading, error, empty and incomplete states stay the same.
 import ErrorMessage from '../ui/ErrorMessage.jsx';
 import ArtworkCard from './ArtworkCard.jsx';
 
@@ -14,6 +16,7 @@ export default function ArtworkGrid({
   selectedIds = [],
   emptyText = 'No artworks found. Try another search.',
   columns = 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4',
+  renderCard,
 }) {
   const selected = selectedIds instanceof Set ? selectedIds : new Set(selectedIds);
 
@@ -58,14 +61,18 @@ export default function ArtworkGrid({
     <>
       {note}
       <div className={`grid gap-4 ${columns}`}>
-        {artworks.map((artwork) => (
-          <ArtworkCard
-            key={artwork.metObjectId}
-            artwork={artwork}
-            onSelect={onSelect}
-            selected={selected.has(artwork.metObjectId)}
-          />
-        ))}
+        {artworks.map((artwork) =>
+          renderCard ? (
+            <div key={artwork.metObjectId}>{renderCard(artwork)}</div>
+          ) : (
+            <ArtworkCard
+              key={artwork.metObjectId}
+              artwork={artwork}
+              onSelect={onSelect}
+              selected={selected.has(artwork.metObjectId)}
+            />
+          )
+        )}
       </div>
     </>
   );

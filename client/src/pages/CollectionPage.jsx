@@ -7,14 +7,11 @@ import { useSearchParams } from 'react-router';
 import ArtworkGrid from '../components/collection/ArtworkGrid.jsx';
 import DepartmentFilter from '../components/collection/DepartmentFilter.jsx';
 import SearchBar from '../components/collection/SearchBar.jsx';
+import { HIGHLIGHTS } from '../config/collection.js';
 import { useCollectionSearch } from '../hooks/useCollectionSearch.js';
 import { useDepartments } from '../hooks/useDepartments.js';
 
-// What the highlights are made of; never shown in the search box or the URL. The Met's highlights in
-// European Paintings are almost all public domain with an image, so few requests are wasted.
-// A department chosen in the filter replaces European Paintings.
-const HIGHLIGHTS = { q: '*', departmentId: 11, isHighlight: true };
-
+// A department chosen in the filter replaces the highlights' European Paintings.
 export default function CollectionPage() {
   const [params, setParams] = useSearchParams();
   const q = (params.get('q') || '').trim(); // what the user searched for ('' = nothing yet)

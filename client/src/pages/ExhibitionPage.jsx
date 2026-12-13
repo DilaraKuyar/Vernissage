@@ -6,6 +6,7 @@ import { addView, reactToItem, toggleLike } from '../api/exhibitions.js';
 import { getApiError } from '../api/http.js';
 import CommentForm from '../components/exhibitions/CommentForm.jsx';
 import CommentList from '../components/exhibitions/CommentList.jsx';
+import ExhibitionNotFound from '../components/exhibitions/ExhibitionNotFound.jsx';
 import LikeButton from '../components/exhibitions/LikeButton.jsx';
 import ListView from '../components/exhibitions/ListView.jsx';
 import { GalleryScene, useCanRender3D } from '../components/gallery3d/index.js';
@@ -26,25 +27,6 @@ function PageSkeleton() {
       <div className="mt-4 h-10 w-3/4 max-w-xl rounded bg-cream-dark" />
       <div className="mt-3 h-4 w-64 max-w-full rounded bg-cream-dark" />
       <div className="mt-8 h-[60vh] rounded-xl bg-cream-dark" />
-    </div>
-  );
-}
-
-function NotFound() {
-  return (
-    <div className="mx-auto max-w-xl py-16 text-center">
-      <p className="text-xs tracking-[0.3em] text-ink-soft uppercase">404</p>
-      <h1 className="mt-3 font-serif text-4xl text-ink">Exhibition not found</h1>
-      <p className="mt-3 text-ink-soft">
-        This exhibition doesn&apos;t exist, was deleted, or is a draft that only its curator can
-        see.
-      </p>
-      <div className="mt-8 flex flex-wrap justify-center gap-3">
-        <Button to="/explore">Explore exhibitions</Button>
-        <Button to="/" variant="secondary">
-          Back home
-        </Button>
-      </div>
     </div>
   );
 }
@@ -187,7 +169,7 @@ function ExhibitionDetail({ id }) {
     setChosenView('3d');
   }
 
-  if (notFound) return <NotFound />;
+  if (notFound) return <ExhibitionNotFound />;
   if (error && !exhibition) {
     return (
       <div className="py-12">

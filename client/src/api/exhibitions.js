@@ -23,6 +23,14 @@ export async function getExhibition(id, visitorId = getVisitorId(), { signal } =
   return data;
 }
 
+// New exhibition (always a draft). fields: { title, description, roomTheme, items }. Returns the stored
+// exhibition with item references ({ source, metObjectId / userArtworkId, slot, wallText }).
+export async function createExhibition(fields) {
+  const { data } = await http.post('/exhibitions', fields);
+  return data;
+}
+
+// Partial update: { title, description, roomTheme, items, coverMetObjectId, status }. Returns the stored exhibition.
 export async function updateExhibition(id, changes) {
   const { data } = await http.patch(`/exhibitions/${id}`, changes);
   return data;
