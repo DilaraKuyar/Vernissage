@@ -1,7 +1,7 @@
 // Admin panel (/admin): stats, user list with role change and delete, and featuring, unpublishing or
 // deleting exhibitions. Every delete and unpublish asks first in a dialog.
 // AdminRoute (D) makes sure only admins can open this page; the server checks it again.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
   deleteUser,
@@ -161,6 +161,10 @@ export default function AdminPage() {
   const [confirm, setConfirm] = useState(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [confirmError, setConfirmError] = useState('');
+  // Where the focus goes after a dialog whose row disappeared (the deleted user or exhibition)
+  const usersHeadingRef = useRef(null);
+  const exhibitionsHeadingRef = useRef(null);
+  const returnFocusRef = useRef(null);
 
   const loadStats = useCallback(() => {
     setStatsError('');
@@ -220,6 +224,8 @@ export default function AdminPage() {
   }
 
   function askToConfirm(kind, target) {
+    returnFocusRef.current =
+      kind === 'deleteUser' ? usersHeadingRef.current : exhibitionsHeadingRef.current;
     setConfirmError('');
     setConfirm({ kind, target });
   }
@@ -287,7 +293,13 @@ export default function AdminPage() {
       {/* Users */}
       <section>
         <div className="mb-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-          <h2 className="font-serif text-2xl text-neutral-900">Users</h2>
+          <h2
+            ref={usersHeadingRef}
+            tabIndex={-1}
+            className="font-serif text-2xl text-neutral-900 outline-none"
+          >
+            Users
+          </h2>
           <input
             type="search"
             placeholder="Search by name or email"
@@ -365,7 +377,13 @@ export default function AdminPage() {
 
       {/* Exhibitions */}
       <section>
-        <h2 className="mb-3 font-serif text-2xl text-neutral-900">Published exhibitions</h2>
+        <h2
+          ref={exhibitionsHeadingRef}
+          tabIndex={-1}
+          className="mb-3 font-serif text-2xl text-neutral-900 outline-none"
+        >
+          Published exhibitions
+        </h2>
         {exError ? (
           <ErrorBox text={exError} onRetry={loadExhibitions} />
         ) : exLoading ? (
@@ -439,7 +457,12 @@ export default function AdminPage() {
         <Pager page={exPage} total={exhibitions.total} onChange={setExPage} />
       </section>
 
-      <Modal open={Boolean(confirm)} onClose={closeConfirm} title={confirmText?.title}>
+      <Modal
+        open={Boolean(confirm)}
+        onClose={closeConfirm}
+        title={confirmText?.title}
+        returnFocusRef={returnFocusRef}
+      >
         {confirm && (
           <>
             <p className="text-ink-soft">{confirmText.body(confirm.target)}</p>
