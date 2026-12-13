@@ -30,11 +30,14 @@ export default function GalleryCanvas({
   curatorName,
   isTouch,
   isNarrow,
+  reducedMotion,
   mode,
   focusedSlot,
+  framing,
   isLocked,
   freeWalk,
   hoveredSlot,
+  mostReactedSlot,
   controlsRef,
   onLock,
   onUnlock,
@@ -67,6 +70,9 @@ export default function GalleryCanvas({
             slot: SLOTS[item.slot],
             theme,
             highlighted: hoveredSlot === item.slot,
+            featured: mostReactedSlot === item.slot,
+            reducedMotion,
+            isNarrow,
           };
           // A broken image keeps its place on the wall as a placeholder frame.
           return (
@@ -88,7 +94,7 @@ export default function GalleryCanvas({
         onUnlock={onUnlock}
       />
       <DragLook enabled={mode === 'walk' && (isTouch || freeWalk)} allowMouse={freeWalk} />
-      <CameraRig focusedSlot={focusedSlot} returnHome={mode === 'tourEnd'} />
+      <CameraRig focusedSlot={focusedSlot} returnHome={mode === 'tourEnd'} framing={framing} />
       <FramePicker
         enabled={items.length > 0}
         isLocked={isLocked}

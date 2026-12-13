@@ -202,13 +202,27 @@ export const mockExhibition = {
 const LONG_TITLE =
   'Candlelight, Carnival and Quiet Kitchens: Four Centuries of Painted Storytelling';
 
-// Slot 3 points at an image that does not exist: the 3D room should skip that frame and the list should
-// show its placeholder, while every other artwork still loads.
+// Slot 3 points at an image that does not exist: the 3D room shows a placeholder frame there and the list
+// its image placeholder, while every other artwork still loads.
 const BROKEN_IMAGE_ITEMS = ITEMS.map((item) =>
   item.slot === 3
     ? { ...item, artwork: { ...item.artwork, imageUrl: `${MET_IMAGES}missing-image-test.jpg` } }
     : item
 );
+
+// Spread over three walls (north, east, west) to check that each artwork hangs on its own slot. Slots 5 and 10
+// are tied at 10 reactions each and this visitor has not reacted to them yet, so at first no artwork glows and
+// the visitor's first reaction to either of them breaks the tie (a reaction to slot 1 does not).
+const THREE_ITEMS = ITEMS.filter((item) => [1, 5, 10].includes(item.slot)).map((item) =>
+  item.slot === 1 ? item : { ...item, myReaction: null }
+);
+
+// Nobody has reacted yet: no artwork may glow.
+const NO_REACTION_ITEMS = ITEMS.map((item) => ({
+  ...item,
+  reactions: { moving: 0, surprising: 0, thoughtful: 0 },
+  myReaction: null,
+}));
 
 // Samples for the dev page's "Sample" picker.
 export const MOCK_VARIANTS = [
@@ -216,11 +230,7 @@ export const MOCK_VARIANTS = [
   {
     key: 'three',
     label: '3 artworks',
-    // Spread over three walls (north, east, west) to check that each artwork hangs on its own slot.
-    exhibition: {
-      ...mockExhibition,
-      items: ITEMS.filter((item) => [1, 5, 10].includes(item.slot)),
-    },
+    exhibition: { ...mockExhibition, items: THREE_ITEMS },
   },
   { key: 'empty', label: 'Empty exhibition', exhibition: { ...mockExhibition, items: [] } },
   { key: 'longTitle', label: 'Long title', exhibition: { ...mockExhibition, title: LONG_TITLE } },
@@ -228,5 +238,10 @@ export const MOCK_VARIANTS = [
     key: 'brokenImage',
     label: 'Broken image',
     exhibition: { ...mockExhibition, items: BROKEN_IMAGE_ITEMS },
+  },
+  {
+    key: 'noReactions',
+    label: 'No reactions yet',
+    exhibition: { ...mockExhibition, items: NO_REACTION_ITEMS },
   },
 ];

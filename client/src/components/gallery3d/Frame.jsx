@@ -22,7 +22,15 @@ function fitToBounds(image) {
 // artwork: ArtworkSummary from the API; slot: the matching entry from roomLayout.js.
 // Suspends while the image loads and throws if it cannot be loaded (FrameErrorBoundary then shows
 // MissingImageFrame in its place).
-export default function Frame({ artwork, slot, theme, highlighted }) {
+export default function Frame({
+  artwork,
+  slot,
+  theme,
+  highlighted,
+  featured,
+  reducedMotion,
+  isNarrow,
+}) {
   const texture = useTexture(resolveImageUrl(artwork.imageUrl));
   const maxAnisotropy = useThree((state) => state.gl.capabilities.getMaxAnisotropy());
 
@@ -40,6 +48,9 @@ export default function Frame({ artwork, slot, theme, highlighted }) {
       slot={slot}
       theme={theme}
       highlighted={highlighted}
+      featured={featured}
+      reducedMotion={reducedMotion}
+      isNarrow={isNarrow}
       width={width}
       height={height}
     >

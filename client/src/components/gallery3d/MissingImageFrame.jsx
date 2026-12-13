@@ -11,13 +11,24 @@ const HEIGHT = (WIDTH * 3) / 4;
 const CANVAS_COLOR = '#ebe3d3';
 const TEXT_COLOR = '#5b5148';
 
-export default function MissingImageFrame({ artwork, slot, theme, highlighted }) {
+export default function MissingImageFrame({
+  artwork,
+  slot,
+  theme,
+  highlighted,
+  featured,
+  reducedMotion,
+  isNarrow,
+}) {
   return (
     <FrameShell
       artwork={artwork}
       slot={slot}
       theme={theme}
       highlighted={highlighted}
+      featured={featured}
+      reducedMotion={reducedMotion}
+      isNarrow={isNarrow}
       width={WIDTH}
       height={HEIGHT}
     >
