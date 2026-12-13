@@ -52,6 +52,7 @@ import {
   withoutUserArtwork,
   withUpdatedArtwork,
 } from '../utils/editorState.js';
+import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
 const ARROWS = {
   ArrowRight: { x: 1, y: 0 },
@@ -178,6 +179,8 @@ function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
 
   const payload = useMemo(() => toPayload(state), [state]);
   const isNew = exhibitionId === null;
+  const savedTitle = useMemo(() => JSON.parse(savedPayload).title, [savedPayload]);
+  useDocumentTitle(isNew ? 'New exhibition' : `Edit “${savedTitle || 'Untitled'}”`);
   const dirty = isNew || JSON.stringify(payload) !== savedPayload;
   const placed = placedItems(state.items);
   const count = placed.length;
@@ -610,6 +613,11 @@ function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
 
 function ExistingExhibitionEditor({ id }) {
   const { exhibition, loading, error, notFound, reload } = useExhibition(id);
+  const showsEditor = Boolean(exhibition?.canEdit) && !notFound && !error;
+  // The editor sets its own title once it is on screen
+  useDocumentTitle(
+    showsEditor ? null : notFound || exhibition ? 'Exhibition not found' : 'Edit exhibition'
+  );
 
   if (notFound || (exhibition && !exhibition.canEdit)) return <ExhibitionNotFound />;
   if (error) return <ErrorMessage message={error} onRetry={reload} />;

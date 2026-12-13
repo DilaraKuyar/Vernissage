@@ -10,9 +10,11 @@ import SearchBar from '../components/collection/SearchBar.jsx';
 import { HIGHLIGHTS } from '../config/collection.js';
 import { useCollectionSearch } from '../hooks/useCollectionSearch.js';
 import { useDepartments } from '../hooks/useDepartments.js';
+import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
 // A department chosen in the filter replaces the highlights' European Paintings.
 export default function CollectionPage() {
+  useDocumentTitle('The collection');
   const [params, setParams] = useSearchParams();
   const q = (params.get('q') || '').trim(); // what the user searched for ('' = nothing yet)
   const departmentId = Number(params.get('dept')) || '';

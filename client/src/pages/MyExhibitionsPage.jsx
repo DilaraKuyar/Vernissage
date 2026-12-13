@@ -8,6 +8,7 @@ import ErrorMessage from '../components/ui/ErrorMessage.jsx';
 import Modal from '../components/ui/Modal.jsx';
 import { useFetch } from '../hooks/useFetch.js';
 import { formatRelativeTime, pluralize } from '../utils/format.js';
+import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
 function EmptyState() {
   return (
@@ -24,6 +25,7 @@ function EmptyState() {
 }
 
 export default function MyExhibitionsPage() {
+  useDocumentTitle('My exhibitions');
   const { data, loading, error, reload } = useFetch(({ signal }) => getMyExhibitions({ signal }));
   const [removedIds, setRemovedIds] = useState(() => new Set());
 

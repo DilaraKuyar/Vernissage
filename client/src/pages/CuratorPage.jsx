@@ -12,6 +12,7 @@ import { useAuth } from '../hooks/useAuth.js';
 import { useFetch } from '../hooks/useFetch.js';
 import { formatDate, pluralize } from '../utils/format.js';
 import NotFoundPage from './NotFoundPage.jsx';
+import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
 const PAGE_SIZE = 12;
 
@@ -45,11 +46,14 @@ export default function CuratorPage() {
     ({ signal }) => loadCurator(username, page, signal),
     [username, page]
   );
+  // Only one component sets the title at a time: NotFoundPage does it for an unknown curator
+  useDocumentTitle(data?.notFound ? null : `${username} · Curator`);
 
   if (data?.notFound) {
     return (
       <NotFoundPage
         title="Curator not found"
+        documentTitle="Curator not found"
         message={`There is no curator called “${username}”. The account may have been deleted.`}
       />
     );

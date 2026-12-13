@@ -7,6 +7,7 @@ import Button from '../components/ui/Button.jsx';
 import ErrorMessage from '../components/ui/ErrorMessage.jsx';
 import Input from '../components/ui/Input.jsx';
 import { useAuth } from '../hooks/useAuth.js';
+import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
 // The server answers 409 "email is already in use" without details, so we pick the field ourselves
 const CONFLICT_MESSAGES = {
@@ -22,6 +23,7 @@ function returnPath(state) {
 }
 
 export default function RegisterPage() {
+  useDocumentTitle('Create an account');
   const { user, loading, register } = useAuth();
   const location = useLocation();
   const [form, setForm] = useState({ username: '', email: '', password: '' });

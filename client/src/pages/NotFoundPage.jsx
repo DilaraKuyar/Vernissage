@@ -1,11 +1,14 @@
 // Shown for any address that is not one of the app's routes, and by pages whose item does not exist
 // (for example an unknown curator), with their own title and message.
 import Button from '../components/ui/Button.jsx';
+import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
 export default function NotFoundPage({
   title = 'This room is empty',
   message = 'The page you are looking for does not exist or has moved.',
+  documentTitle = 'Not found',
 }) {
+  useDocumentTitle(documentTitle);
   return (
     <main className="mx-auto max-w-2xl px-4 py-20 text-center">
       <p className="font-serif text-6xl text-brass">404</p>

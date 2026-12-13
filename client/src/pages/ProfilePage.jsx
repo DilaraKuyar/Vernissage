@@ -12,6 +12,7 @@ import Spinner from '../components/ui/Spinner.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useFetch } from '../hooks/useFetch.js';
 import { formatDate, formatNumber } from '../utils/format.js';
+import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
 const USERNAME_MIN = 3;
 const USERNAME_MAX = 30;
@@ -284,6 +285,7 @@ function DeleteAccount({ onDeleted }) {
 }
 
 export default function ProfilePage() {
+  useDocumentTitle('Profile');
   const { user, updateUser, logout } = useAuth();
   const navigate = useNavigate();
   const { data, loading, error, reload } = useFetch(({ signal }) => getProfile({ signal }), []);

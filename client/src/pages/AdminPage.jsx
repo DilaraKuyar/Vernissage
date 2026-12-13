@@ -18,6 +18,7 @@ import ErrorMessage from '../components/ui/ErrorMessage.jsx';
 import Modal from '../components/ui/Modal.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { curatorPath } from '../utils/paths.js';
+import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
 const PAGE_SIZE = 10;
 
@@ -111,6 +112,7 @@ function ErrorBox({ text, onRetry }) {
 }
 
 export default function AdminPage() {
+  useDocumentTitle('Admin panel');
   const [stats, setStats] = useState(null);
   const [statsError, setStatsError] = useState('');
 

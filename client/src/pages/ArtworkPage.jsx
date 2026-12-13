@@ -10,6 +10,7 @@ import {
   updateExhibition,
 } from '../api/exhibitions.js';
 import PhotoStudio from '../components/editor/PhotoStudio.jsx';
+import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
 const MAX_SLOTS = 12;
 
@@ -28,6 +29,7 @@ export default function ArtworkPage() {
   const [artwork, setArtwork] = useState(null);
   const [error, setError] = useState('');
   const [reloadCount, setReloadCount] = useState(0);
+  useDocumentTitle(artwork ? artwork.title : error ? 'Artwork not found' : 'Artwork');
 
   // "Add to my exhibition" state
   const [myExhibitions, setMyExhibitions] = useState(null); // null = list not opened yet

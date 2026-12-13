@@ -5,6 +5,7 @@ import ExhibitionGrid from '../components/exhibitions/ExhibitionGrid.jsx';
 import Button from '../components/ui/Button.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useFetch } from '../hooks/useFetch.js';
+import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
 function SectionHeader({ id, title, text, link }) {
   return (
@@ -36,6 +37,7 @@ function EmptyNote({ children }) {
 }
 
 export default function HomePage() {
+  useDocumentTitle('');
   const { user } = useAuth();
 
   const featured = useFetch(({ signal }) =>

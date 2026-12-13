@@ -17,6 +17,7 @@ import { useComments } from '../hooks/useComments.js';
 import { useExhibition } from '../hooks/useExhibition.js';
 import { formatDate, formatNumber, pluralize } from '../utils/format.js';
 import { curatorPath } from '../utils/paths.js';
+import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
 function PageSkeleton() {
   return (
@@ -103,6 +104,7 @@ function ExhibitionDetail({ id }) {
   const location = useLocation();
   const canRender3D = useCanRender3D();
   const { exhibition, loading, error, notFound, reload, refresh, update } = useExhibition(id);
+  useDocumentTitle(notFound ? 'Exhibition not found' : (exhibition?.title ?? 'Exhibition'));
   const [chosenView, setChosenView] = useState(null); // null: 3D or list depending on the device
   const [likePending, setLikePending] = useState(false);
   const [likeError, setLikeError] = useState('');
