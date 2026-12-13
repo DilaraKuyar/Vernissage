@@ -7,10 +7,12 @@ export const updateMeSchema = z.object({
 });
 
 export const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1, 'Current password is required'),
+  currentPassword: z
+    .string({ message: 'Current password is required' })
+    .min(1, 'Current password is required'),
   newPassword: newPasswordField,
 });
 
 export const deleteMeSchema = z.object({
-  password: z.string().min(1, 'Password is required'),
+  password: z.string({ message: 'Password is required' }).min(1, 'Password is required'),
 });

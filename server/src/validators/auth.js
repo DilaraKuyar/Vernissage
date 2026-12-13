@@ -3,17 +3,21 @@
 import { z } from 'zod';
 
 export const usernameField = z
-  .string()
+  .string({ message: 'Username is required' })
   .trim()
   .min(3, 'Username must be at least 3 characters')
   .max(30, 'Username must be at most 30 characters');
 
 export const newPasswordField = z
-  .string()
+  .string({ message: 'Password is required' })
   .min(8, 'Password must be at least 8 characters')
   .max(128, 'Password is too long');
 
-const emailField = z.string().trim().toLowerCase().email('Invalid email address');
+const emailField = z
+  .string({ message: 'Email is required' })
+  .trim()
+  .toLowerCase()
+  .email('Invalid email address');
 
 export const registerSchema = z.object({
   username: usernameField,
@@ -23,5 +27,5 @@ export const registerSchema = z.object({
 
 export const loginSchema = z.object({
   email: emailField,
-  password: z.string().min(1, 'Password is required'),
+  password: z.string({ message: 'Password is required' }).min(1, 'Password is required'),
 });
