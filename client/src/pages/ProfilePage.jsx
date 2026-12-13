@@ -1,6 +1,6 @@
 // Profile page (/profile, logged-in users): account details and counts, changing the username and the
 // password, and deleting the account (asks for the password again in a dialog).
-import { startTransition, useState } from 'react';
+import { startTransition, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { getApiError } from '../api/http.js';
 import { changePassword, deleteAccount, getProfile, updateProfile } from '../api/users.js';
@@ -40,11 +40,12 @@ function Section({ id, title, description, children, tone = 'default' }) {
   );
 }
 
+// The label comes first for screen readers (dt before dd); flex-col-reverse shows the number on top
 function Stat({ value, label }) {
   return (
-    <div className="rounded-xl bg-cream-dark/60 px-4 py-3">
-      <dd className="font-serif text-3xl text-ink">{formatNumber(value)}</dd>
-      <dt className="mt-0.5 text-sm text-ink-soft">{label}</dt>
+    <div className="flex flex-col-reverse rounded-xl bg-cream-dark/60 px-3 py-3 sm:px-4">
+      <dt className="mt-0.5 text-xs text-ink-soft sm:text-sm">{label}</dt>
+      <dd className="font-serif text-2xl text-ink sm:text-3xl">{formatNumber(value)}</dd>
     </div>
   );
 }
@@ -207,6 +208,12 @@ function DeleteAccount({ onDeleted }) {
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState({ fields: {}, form: '' });
   const [deleting, setDeleting] = useState(false);
+  const passwordRef = useRef(null);
+
+  // Start in the password field (the dialog itself takes the focus first, so this runs after it)
+  useEffect(() => {
+    if (open) passwordRef.current?.focus();
+  }, [open]);
 
   function close() {
     if (deleting) return;
@@ -249,6 +256,7 @@ function DeleteAccount({ onDeleted }) {
           <p className="mt-3 text-sm font-medium text-ink">This cannot be undone.</p>
           <Input
             className="mt-5"
+            ref={passwordRef}
             label="Your password"
             name="password"
             type="password"
@@ -311,10 +319,10 @@ export default function ProfilePage() {
             <ErrorMessage message={error} onRetry={reload} />
           ) : (
             <>
-              <dl className="grid gap-3 sm:grid-cols-3">
+              <dl className="grid grid-cols-3 gap-2 sm:gap-3">
                 <Stat value={stats.exhibitions} label="Exhibitions" />
                 <Stat value={stats.publishedExhibitions} label="Published" />
-                <Stat value={stats.photos} label="PhotoStudio photos" />
+                <Stat value={stats.photos} label="Photos" />
               </dl>
               <dl className="mt-5 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
                 <div>
