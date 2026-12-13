@@ -11,6 +11,7 @@
 //   503 UPSTREAM_BLOCKED for anything that would need the Met.
 import { Artwork } from '../models/Artwork.js';
 import { ApiError } from '../utils/ApiError.js';
+import { stripHtml } from '../utils/text.js';
 import { departmentsCache, imageCache, searchCache } from './cache.js';
 
 const BASE_URL = 'https://collectionapi.metmuseum.org/public/collection';
@@ -146,13 +147,13 @@ export async function getDepartments() {
 function toArtwork(raw) {
   return {
     metObjectId: raw.objectID,
-    title: raw.title || 'Untitled',
-    artist: raw.artistDisplayName || '',
-    date: raw.objectDate || '',
-    medium: raw.medium || '',
-    department: raw.department || '',
+    title: stripHtml(raw.title || '') || 'Untitled',
+    artist: stripHtml(raw.artistDisplayName || ''),
+    date: stripHtml(raw.objectDate || ''),
+    medium: stripHtml(raw.medium || ''),
+    department: stripHtml(raw.department || ''),
     departmentId: null,
-    culture: raw.culture || '',
+    culture: stripHtml(raw.culture || ''),
     imageSmall: raw.primaryImageSmall || '',
     imageLarge: raw.primaryImage || raw.primaryImageSmall || '',
     objectURL: raw.objectURL || '',
@@ -260,10 +261,11 @@ export function toArtworkSummary(artwork) {
     source: 'met',
     itemKey: `met:${artwork.metObjectId}`,
     metObjectId: artwork.metObjectId,
-    title: artwork.title,
-    artist: artwork.artist,
-    date: artwork.date,
-    department: artwork.department,
+    // stripHtml again for plain objects (an Artwork document already cleans these in its getters)
+    title: stripHtml(artwork.title),
+    artist: stripHtml(artwork.artist),
+    date: stripHtml(artwork.date),
+    department: stripHtml(artwork.department),
     objectURL: artwork.objectURL,
     imageUrl: `/api/collection/image/${artwork.metObjectId}?size=small`,
   };
