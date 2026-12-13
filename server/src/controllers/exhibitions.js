@@ -84,8 +84,8 @@ function coverImageUrl(exhibition) {
     : null;
 }
 
-// List view: a light summary without the artworks
-function summary(exhibition) {
+// List view: a light summary without the artworks (also used by the curator page)
+export function summary(exhibition) {
   const obj = exhibition.toObject();
   delete obj.__v;
   delete obj.items;

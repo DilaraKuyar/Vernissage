@@ -13,6 +13,7 @@ export default function ExhibitionGrid({
   empty = null,
   skeletonCount = 6,
   showStatus = false,
+  showCurator = true,
   renderActions,
   columns = 'sm:grid-cols-2 lg:grid-cols-3',
   className = '',
@@ -44,7 +45,7 @@ export default function ExhibitionGrid({
     >
       {exhibitions.map((exhibition) => (
         <li key={exhibition._id} className="flex">
-          <ExhibitionCard exhibition={exhibition} showStatus={showStatus}>
+          <ExhibitionCard exhibition={exhibition} showStatus={showStatus} showCurator={showCurator}>
             {renderActions?.(exhibition)}
           </ExhibitionCard>
         </li>

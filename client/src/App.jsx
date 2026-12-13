@@ -9,6 +9,7 @@ import ServerWakeNotice from './components/layout/ServerWakeNotice.jsx';
 import AdminPage from './pages/AdminPage.jsx';
 import ArtworkPage from './pages/ArtworkPage.jsx';
 import CollectionPage from './pages/CollectionPage.jsx';
+import CuratorPage from './pages/CuratorPage.jsx';
 import EditorPage from './pages/EditorPage.jsx';
 import ExhibitionPage from './pages/ExhibitionPage.jsx';
 import { usePreventFileDrop } from './hooks/usePreventFileDrop.js';
@@ -65,6 +66,7 @@ export default function App() {
           }
         />
         <Route path="exhibitions/:id" element={<ExhibitionPage />} />
+        <Route path="curators/:username" element={<CuratorPage />} />
         <Route
           path="exhibitions/:id/edit"
           element={

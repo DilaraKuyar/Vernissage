@@ -511,6 +511,62 @@ describe.skipIf(!TEST_URI)('Vernissage API', () => {
     });
   });
 
+  describe('Curators (/api/curators/:username)', () => {
+    it('shows the curator and only their published exhibitions, without private data', async () => {
+      const { token } = await registerUser('selin');
+      const shown = await createExhibition(token);
+      await publish(token, shown._id);
+      await createExhibition(token); // a draft: never listed
+      const other = await registerUser('other');
+      await publish(other.token, (await createExhibition(other.token))._id);
+
+      const res = await request(app).get('/api/curators/selin');
+      expect(res.status).toBe(200);
+      expect(res.body.curator).toEqual({
+        username: 'selin',
+        bio: '',
+        memberSince: expect.any(String),
+      });
+      expect(res.body.exhibitions.total).toBe(1);
+      expect(res.body.exhibitions.items.map((e) => e._id)).toEqual([shown._id]);
+      expect(res.body.exhibitions.items[0].status).toBe('published');
+      expect(res.body.exhibitions.items[0].owner.username).toBe('selin');
+      // Nothing private anywhere in the answer
+      const text = JSON.stringify(res.body);
+      expect(text).not.toContain('@test.dev');
+      expect(text).not.toContain('passwordHash');
+      expect(text).not.toContain('"role"');
+      expect(text).not.toContain('"email"');
+    });
+
+    it('lists no drafts even when the owner asks, and pages the list', async () => {
+      const { token } = await registerUser('selin');
+      for (let i = 0; i < 3; i += 1) await publish(token, (await createExhibition(token))._id);
+      await createExhibition(token);
+
+      const res = await request(app)
+        .get('/api/curators/selin?page=2&limit=2')
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).toBe(200);
+      expect(res.body.exhibitions).toMatchObject({ total: 3, page: 2, limit: 2 });
+      expect(res.body.exhibitions.items).toHaveLength(1);
+    }, 20_000);
+
+    it('shows a curator with no published exhibitions as an empty list', async () => {
+      const { token } = await registerUser('selin');
+      await createExhibition(token);
+      const res = await request(app).get('/api/curators/selin');
+      expect(res.status).toBe(200);
+      expect(res.body.exhibitions).toMatchObject({ items: [], total: 0 });
+    });
+
+    it('answers 404 for an unknown username', async () => {
+      const res = await request(app).get('/api/curators/nobody-here');
+      expect(res.status).toBe(404);
+      expect(res.body.error.code).toBe('NOT_FOUND');
+    });
+  });
+
   describe('Account (/api/users/me)', () => {
     const as = (token, req) => req.set('Authorization', `Bearer ${token}`);
     const react = (token, exhibitionId, itemKey, type = 'moving') =>

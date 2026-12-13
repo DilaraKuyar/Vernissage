@@ -1,7 +1,7 @@
 // Exhibition page (/exhibitions/:id): title, curator, likes and views, then the 3D room or the list view,
 // the curator's text and the comments. Drafts are shown only to their owner and admins (others get 404).
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { addView, reactToItem, toggleLike } from '../api/exhibitions.js';
 import { getApiError } from '../api/http.js';
 import CommentForm from '../components/exhibitions/CommentForm.jsx';
@@ -16,6 +16,7 @@ import { useAuth } from '../hooks/useAuth.js';
 import { useComments } from '../hooks/useComments.js';
 import { useExhibition } from '../hooks/useExhibition.js';
 import { formatDate, formatNumber, pluralize } from '../utils/format.js';
+import { curatorPath } from '../utils/paths.js';
 
 function PageSkeleton() {
   return (
@@ -201,7 +202,17 @@ function ExhibitionDetail({ id }) {
             {title}
           </h1>
           <p className="mt-3 text-sm text-ink-soft">
-            Curated by <span className="font-medium text-ink">{owner?.username}</span>
+            Curated by{' '}
+            {owner?.username ? (
+              <Link
+                to={curatorPath(owner.username)}
+                className="font-medium text-ink underline decoration-brass/60 underline-offset-2 hover:decoration-brass"
+              >
+                {owner.username}
+              </Link>
+            ) : (
+              <span className="font-medium text-ink">a former member</span>
+            )}
             <span aria-hidden="true"> · </span>
             {isPublished ? (
               <>

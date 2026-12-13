@@ -1,8 +1,11 @@
-// Card for one exhibition: cover, title, curator, artwork and like counts; the card opens the exhibition.
+// Card for one exhibition: cover, title, curator, artwork and like counts. The title's link covers the
+// whole card (a stretched link), so the card opens the exhibition, while the curator's name is a link of
+// its own on top of it (links cannot be nested).
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { apiAssetUrl } from '../../api/collection.js';
 import { formatNumber, pluralize } from '../../utils/format.js';
+import { curatorPath } from '../../utils/paths.js';
 
 const STATUS_STYLES = {
   draft: { label: 'Draft', className: 'bg-cream/90 text-ink ring-1 ring-ink/15' },
@@ -46,8 +49,14 @@ export function ExhibitionCardSkeleton() {
 }
 
 // showStatus: show the Draft / Published label (on "My exhibitions").
+// showCurator: show "by <curator>" (off on the curator's own page).
 // children: extra controls under the card (for example Edit and Delete), outside the link.
-export default function ExhibitionCard({ exhibition, showStatus = false, children }) {
+export default function ExhibitionCard({
+  exhibition,
+  showStatus = false,
+  showCurator = true,
+  children,
+}) {
   const { _id, title, owner, itemsCount = 0, likesCount = 0, featured, status } = exhibition;
   const [coverFailed, setCoverFailed] = useState(false);
   const cover =
@@ -55,8 +64,8 @@ export default function ExhibitionCard({ exhibition, showStatus = false, childre
   const statusStyle = showStatus ? STATUS_STYLES[status] : null;
 
   return (
-    <article className="group flex w-full flex-col overflow-hidden rounded-2xl border border-ink/10 bg-cream shadow-sm shadow-ink/5 transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-ink/10 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-brass">
-      <Link to={`/exhibitions/${_id}`} className="flex flex-1 flex-col outline-none">
+    <article className="group flex w-full flex-col overflow-hidden rounded-2xl border border-ink/10 bg-cream shadow-sm shadow-ink/5 transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-ink/10 has-[.card-link:focus-visible]:ring-2 has-[.card-link:focus-visible]:ring-brass">
+      <div className="relative flex flex-1 flex-col">
         <div className="relative aspect-4/3 overflow-hidden bg-cream-dark">
           {cover ? (
             <img
@@ -88,8 +97,25 @@ export default function ExhibitionCard({ exhibition, showStatus = false, childre
         </div>
 
         <div className="flex flex-1 flex-col p-4">
-          <h3 className="line-clamp-2 font-serif text-xl leading-snug text-ink">{title}</h3>
-          {owner?.username && <p className="mt-1 text-sm text-ink-soft">by {owner.username}</p>}
+          <h3 className="line-clamp-2 font-serif text-xl leading-snug text-ink">
+            <Link
+              to={`/exhibitions/${_id}`}
+              className="card-link outline-none after:absolute after:inset-0 after:content-['']"
+            >
+              {title}
+            </Link>
+          </h3>
+          {showCurator && owner?.username && (
+            <p className="mt-1 text-sm text-ink-soft">
+              by{' '}
+              <Link
+                to={curatorPath(owner.username)}
+                className="relative z-10 rounded-sm underline-offset-2 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-brass"
+              >
+                {owner.username}
+              </Link>
+            </p>
+          )}
           <p className="mt-auto flex items-center gap-2 pt-3 text-sm text-ink-soft">
             <span>{pluralize(itemsCount, 'artwork')}</span>
             <span aria-hidden="true">·</span>
@@ -102,7 +128,7 @@ export default function ExhibitionCard({ exhibition, showStatus = false, childre
             </span>
           </p>
         </div>
-      </Link>
+      </div>
 
       {children && <div className="border-t border-ink/10 px-4 py-3">{children}</div>}
     </article>
