@@ -175,7 +175,14 @@ export async function listExhibitions(req, res) {
   const { q, sort, featured, page, limit } = req.validated.query;
 
   const filter = { status: 'published' };
-  if (q) filter.$text = { $search: q };
+  if (q) {
+    // Substring match (case-insensitive) so partial queries like "d" or "de" find matching exhibitions
+    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    filter.$or = [
+      { title: { $regex: escaped, $options: 'i' } },
+      { description: { $regex: escaped, $options: 'i' } },
+    ];
+  }
   if (featured !== undefined) filter.featured = featured;
 
   const sortBy = {
