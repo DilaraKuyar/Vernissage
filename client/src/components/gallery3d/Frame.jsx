@@ -1,5 +1,5 @@
 // One framed artwork on its wall slot: loads the image as a texture and sizes the frame to its aspect ratio.
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useThree } from '@react-three/fiber';
 import { useTexture } from '@react-three/drei';
 import { SRGBColorSpace } from 'three';
@@ -31,14 +31,23 @@ export default function Frame({
   reducedMotion,
   isNarrow,
 }) {
-  const texture = useTexture(resolveImageUrl(artwork.imageUrl));
+  const url = resolveImageUrl(artwork.imageUrl);
+  const texture = useTexture(url);
   const maxAnisotropy = useThree((state) => state.gl.capabilities.getMaxAnisotropy());
 
-  useMemo(() => {
+  useEffect(() => {
     texture.colorSpace = SRGBColorSpace;
     texture.anisotropy = Math.min(8, maxAnisotropy);
     texture.needsUpdate = true;
   }, [texture, maxAnisotropy]);
+
+  // Free GPU texture memory and drei's texture cache when the image URL changes or the frame unmounts.
+  useEffect(() => {
+    return () => {
+      texture.dispose();
+      useTexture.clear(url);
+    };
+  }, [texture, url]);
 
   const { width, height } = useMemo(() => fitToBounds(texture.image), [texture]);
 

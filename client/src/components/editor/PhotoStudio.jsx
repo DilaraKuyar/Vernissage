@@ -100,13 +100,17 @@ function drawPixels(canvas, width, height, buffer) {
   canvas.getContext('2d').putImageData(pixels, 0, 0);
 }
 
+function closePhoto(photo) {
+  if (photo && typeof photo.close === 'function') photo.close();
+}
+
 function canvasToBlob(canvas, quality) {
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
 }
 
-// The photo at the studio's working size, as a JPEG under 1 MB (kept so the painting can be edited later)
-async function photoToJpeg(photo) {
-  const pixels = toImageData(photo, FINAL_MAX_SIDE);
+// The photo at the studio's working size (ImageData), as a JPEG under 1 MB (kept so the painting
+// can be edited later without holding an open ImageBitmap in GPU memory)
+async function imageDataToJpeg(pixels) {
   const canvas = document.createElement('canvas');
   canvas.width = pixels.width;
   canvas.height = pixels.height;
@@ -126,55 +130,84 @@ async function toJpegUnderLimit(canvas) {
 
 // ---------- Talking to the worker ----------
 
-function usePaintWorker(active) {
+function usePaintWorker(active, onError) {
   const workerRef = useRef(null);
   const pending = useRef(new Map());
   const nextId = useRef(1);
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
 
-  // Start the worker when the modal opens, stop it when it closes
+  // Start the worker when the modal opens, stop it when it closes or unmounts
   useEffect(() => {
     if (!active) return undefined;
-    const worker = new Worker(new URL('../../utils/paintify/paintify.worker.js', import.meta.url), {
-      type: 'module',
-    });
+    const requests = pending.current;
+    const failAll = (message) => {
+      requests.forEach((r) => r.reject(new Error(message)));
+      requests.clear();
+    };
+
+    let worker;
+    try {
+      worker = new Worker(new URL('../../utils/paintify/paintify.worker.js', import.meta.url), {
+        type: 'module',
+      });
+    } catch {
+      onErrorRef.current?.('The painting engine could not start. Please try again.');
+      return undefined;
+    }
+
     worker.onmessage = (event) => {
       const { id, error, ...result } = event.data;
-      const request = pending.current.get(id);
+      const request = requests.get(id);
       if (!request) return;
-      pending.current.delete(id);
+      requests.delete(id);
       if (error) request.reject(new Error(error));
       else request.resolve(result);
     };
+    worker.onerror = (event) => {
+      event.preventDefault?.();
+      const message = event.message || 'The painting engine crashed. Please try again.';
+      failAll(message);
+      onErrorRef.current?.(message);
+    };
+    worker.onmessageerror = () => {
+      const message = 'Could not read the painted image from the worker. Please try again.';
+      failAll(message);
+      onErrorRef.current?.(message);
+    };
     workerRef.current = worker;
-    const requests = pending.current;
     return () => {
       worker.terminate();
       workerRef.current = null;
-      requests.forEach((r) => r.reject(new Error('cancelled')));
-      requests.clear();
+      failAll('cancelled');
     };
   }, [active]);
 
   // Sends a copy of the pixels to the worker and waits for the painted result
   return useCallback((imageData, style, options) => {
     const worker = workerRef.current;
-    if (!worker) return Promise.reject(new Error('cancelled'));
+    if (!worker) return Promise.reject(new Error('The painting engine is not ready.'));
     const id = nextId.current++;
     const buffer = imageData.data.slice().buffer;
     const stylePayload = style ? { key: style.key, buffer: style.data.slice().buffer } : null;
     return new Promise((resolve, reject) => {
       pending.current.set(id, { resolve, reject });
-      worker.postMessage(
-        {
-          id,
-          width: imageData.width,
-          height: imageData.height,
-          buffer,
-          style: stylePayload,
-          options,
-        },
-        [buffer]
-      );
+      try {
+        worker.postMessage(
+          {
+            id,
+            width: imageData.width,
+            height: imageData.height,
+            buffer,
+            style: stylePayload,
+            options,
+          },
+          [buffer]
+        );
+      } catch (err) {
+        pending.current.delete(id);
+        reject(err instanceof Error ? err : new Error('Failed to send image to worker.'));
+      }
     });
   }, []);
 }
@@ -234,11 +267,14 @@ export default function PhotoStudio({
   saveLabel = 'Hang on the wall',
   editArtwork = null,
 }) {
-  const paint = usePaintWorker(open);
+  const handleWorkerError = useCallback((message) => {
+    setBusy('');
+    setError(message);
+  }, []);
+  const paint = usePaintWorker(open, handleWorkerError);
   const previewCanvas = useRef(null);
   const originalCanvas = useRef(null);
   const styleCache = useRef(new Map());
-  const photoRef = useRef(null); // full size photo (used when saving)
   const photoChanged = useRef(false); // editing: a new photo replaces the saved original
 
   const [photoPreview, setPhotoPreview] = useState(null); // small ImageData
@@ -284,7 +320,6 @@ export default function PhotoStudio({
     setPhotoPreview(null);
     setPhotoFull(null);
     setPhotoName('');
-    photoRef.current = null;
     photoChanged.current = false;
     setOptions({ ...DEFAULT_PAINT_OPTIONS, ...pickDefined(edit?.settings) });
     setShowOriginal(false);
@@ -304,9 +339,13 @@ export default function PhotoStudio({
     getUserArtworkOriginal(editId, { signal: controller.signal })
       .then((blob) => loadPhoto(blob))
       .then((photo) => {
-        if (controller.signal.aborted) return;
-        showPhoto(photo);
-        setBusy('');
+        try {
+          if (controller.signal.aborted) return;
+          showPhoto(photo);
+          setBusy('');
+        } finally {
+          closePhoto(photo);
+        }
       })
       .catch((err) => {
         if (controller.signal.aborted || isCanceled(err)) return;
@@ -385,7 +424,10 @@ export default function PhotoStudio({
       }
     };
     const fail = (err) => {
-      if (active && err.message !== 'cancelled') setError(err.message);
+      if (active && err.message !== 'cancelled') {
+        setError(err.message);
+        setBusy((b) => (b === 'preview' ? '' : b));
+      }
     };
     const quick = setTimeout(() => {
       setBusy((b) => (b === 'saving' ? b : 'preview'));
@@ -410,9 +452,8 @@ export default function PhotoStudio({
     };
   }, [open, photoPreview, photoFull, styleData, options, paint]);
 
-  // A new photo: keep the full one for saving, a 1024 px copy (the saved size) and a small one for quick previews
+  // A new photo: extract a 1024 px copy (saved size) and a smaller copy for quick previews
   function showPhoto(photo) {
-    photoRef.current = photo;
     setPhotoPreview(toImageData(photo, PREVIEW_MAX_SIDE));
     setPhotoFull(toImageData(photo, FINAL_MAX_SIDE));
   }
@@ -430,7 +471,11 @@ export default function PhotoStudio({
     }
     try {
       const photo = await loadPhoto(file);
-      showPhoto(photo);
+      try {
+        showPhoto(photo);
+      } finally {
+        closePhoto(photo);
+      }
       photoChanged.current = true;
       setPhotoName(file.name);
       setShowOriginal(false);
@@ -513,7 +558,7 @@ export default function PhotoStudio({
       form.append('image', blob, 'painting.jpg');
       // The photo is sent again only when it is new (editing keeps the saved original otherwise)
       if (!editing || photoChanged.current) {
-        form.append('original', await photoToJpeg(photoRef.current), 'original.jpg');
+        form.append('original', await imageDataToJpeg(photoFull), 'original.jpg');
       }
       form.append('title', cleanTitle);
       form.append('styleMetObjectId', String(style.metObjectId));
