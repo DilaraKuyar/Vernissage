@@ -6,3 +6,6 @@ dist/
 build/
 *.log
 .DS_Store
+
+# Database backups made by the showcase scripts in server/src/scripts/ (contain password hashes)
+server/backups/

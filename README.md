@@ -54,7 +54,7 @@ vernissage/
         ├── server.js             # DB connection and startup
         ├── config/               # env.js, db.js
         ├── controllers/  middleware/  models/  routes/  validators/
-        ├── scripts/              # seedDemo.js
+        ├── scripts/              # seedDemo.js, seedShowcase.js, updateShowcaseArtworks.js
         ├── services/             # metService.js, cache.js
         ├── tests/                # Vitest + Supertest tests
         └── utils/
@@ -119,6 +119,21 @@ node src/scripts/seedDemo.js
 
 It creates an admin and a curator account and five published demo exhibitions in the database that `MONGODB_URI` points to.
 
+For a fuller showcase (15 fictional curators, about 30 exhibitions, follows, likes, comments, reactions and notifications) use `seedShowcase.js`. It also needs `SEED_USER_PASSWORD`. It **empties every collection except the Met artwork cache**, after writing a backup to `server/backups/` (ignored by git). It asks for the target explicitly:
+
+```bash
+cd server
+node src/scripts/seedShowcase.js --target=test                              # MONGODB_URI_TEST
+node src/scripts/seedShowcase.js --target=production --confirm-production   # MONGODB_URI
+```
+
+When artworks in `showcaseData.js` change after the showcase is live, `updateShowcaseArtworks.js` updates only the affected exhibitions in place instead of seeding again: it swaps the artworks, deletes reactions on artworks that are no longer hung, recomputes `likesCount` and leaves users, follows, likes and other comments as they are. It also writes a backup first, and `--dry-run` shows the plan:
+
+```bash
+node src/scripts/updateShowcaseArtworks.js --target=test --dry-run
+node src/scripts/updateShowcaseArtworks.js --target=production --confirm-production
+```
+
 ## Environment variables
 
 Copy each `.env.example` to `.env` and fill in your own values. Never commit `.env` files; when you add a variable, add it to `.env.example` too.
@@ -136,6 +151,8 @@ Copy each `.env.example` to `.env` and fill in your own values. Never commit `.e
 | `SEED_ADMIN_EMAIL` | no | Email of the demo admin created by the seed script. |
 | `SEED_ADMIN_PASSWORD` | for seeding | Password of the demo admin. |
 | `SEED_CURATOR_PASSWORD` | for seeding | Password of the demo curator. |
+| `SEED_USER_PASSWORD` | for the showcase seed | Password of the community accounts created by `seedShowcase.js`. |
+| `SEED_CURATOR_EMAIL` | no | Email of the showcase demo curator (default `curator@example.com`). |
 
 ### `client/.env`
 
