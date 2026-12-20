@@ -1,6 +1,6 @@
 // Admin panel (/admin): stats, user list with role change and delete, and featuring, unpublishing or
 // deleting exhibitions. Every delete and unpublish asks first in a dialog.
-// AdminRoute (D) makes sure only admins can open this page; the server checks it again.
+// AdminRoute makes sure only admins can open this page; the server checks it again.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
@@ -16,72 +16,49 @@ import { deleteExhibition, listExhibitions } from '../api/exhibitions.js';
 import Button from '../components/ui/Button.jsx';
 import ErrorMessage from '../components/ui/ErrorMessage.jsx';
 import Modal from '../components/ui/Modal.jsx';
+import Pagination from '../components/ui/Pagination.jsx';
 import { useAuth } from '../hooks/useAuth.js';
-import { curatorPath } from '../utils/paths.js';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
+import { formatDate, formatNumber } from '../utils/format.js';
+import { curatorPath } from '../utils/paths.js';
 
 const PAGE_SIZE = 10;
 
-// value undefined: the stats are still loading (a grey bar in place of the number)
+// value undefined: the stats are still loading (a warm shimmer bar in place of the number)
 function StatCard({ label, value }) {
   return (
-    <div className="rounded-xl border border-neutral-200 bg-white p-4">
-      <p className="text-xs uppercase tracking-wide text-neutral-500">{label}</p>
+    <div className="rounded-2xl border border-ink/10 bg-cream p-5 shadow-sm shadow-ink/5">
+      <p className="text-xs font-medium tracking-widest text-brass uppercase">{label}</p>
       {value === undefined ? (
-        <div className="mt-2 h-8 w-12 animate-pulse rounded bg-neutral-200" aria-hidden="true" />
+        <div className="mt-2 h-8 w-14 animate-pulse rounded bg-cream-dark" aria-hidden="true" />
       ) : (
-        <p className="mt-1 font-serif text-3xl text-neutral-900">{value}</p>
+        <p className="mt-1.5 font-serif text-3xl text-ink">{formatNumber(value)}</p>
       )}
     </div>
   );
 }
 
-// Grey rows in place of a table while it loads
-function TableSkeleton({ label, columns }) {
+// Warm skeleton rows in place of a table while it loads
+function TableSkeleton({ label, columns = 5 }) {
   return (
-    <div className="rounded-xl border border-neutral-200" aria-busy="true">
+    <div
+      className="overflow-hidden rounded-2xl border border-ink/10 bg-cream"
+      aria-busy="true"
+    >
       <span className="sr-only" role="status">
         {label}
       </span>
       {[0, 1, 2].map((row) => (
         <div
           key={row}
-          className="flex animate-pulse gap-4 border-t border-neutral-100 px-3 py-3 first:border-t-0"
+          className="flex animate-pulse gap-4 border-t border-ink/10 px-4 py-3.5 first:border-t-0"
           aria-hidden="true"
         >
           {Array.from({ length: columns }, (_, col) => (
-            <div key={col} className="h-4 flex-1 rounded bg-neutral-200" />
+            <div key={col} className="h-4 flex-1 rounded bg-cream-dark" />
           ))}
         </div>
       ))}
-    </div>
-  );
-}
-
-function Pager({ page, total, onChange }) {
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  if (totalPages <= 1) return null;
-  return (
-    <div className="mt-3 flex items-center justify-end gap-3 text-sm">
-      <button
-        type="button"
-        disabled={page <= 1}
-        onClick={() => onChange(page - 1)}
-        className="underline disabled:opacity-40"
-      >
-        Previous
-      </button>
-      <span className="text-neutral-500">
-        {page} / {totalPages}
-      </span>
-      <button
-        type="button"
-        disabled={page >= totalPages}
-        onClick={() => onChange(page + 1)}
-        className="underline disabled:opacity-40"
-      >
-        Next
-      </button>
     </div>
   );
 }
@@ -124,19 +101,6 @@ const CONFIRMS = {
     ),
   },
 };
-
-function ErrorBox({ text, onRetry }) {
-  return (
-    <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
-      {text}{' '}
-      {onRetry && (
-        <button type="button" onClick={onRetry} className="font-medium underline">
-          Try again
-        </button>
-      )}
-    </div>
-  );
-}
 
 export default function AdminPage() {
   useDocumentTitle('Admin panel');
@@ -262,16 +226,24 @@ export default function AdminPage() {
   const confirmText = confirm ? CONFIRMS[confirm.kind] : null;
 
   return (
-    <main className="mx-auto max-w-6xl space-y-10 px-4 py-8">
-      <h1 className="font-serif text-3xl text-neutral-900">Admin panel</h1>
+    <main className="mx-auto max-w-6xl space-y-12 px-4 py-12">
+      <header>
+        <p className="text-xs font-medium tracking-widest text-brass uppercase">
+          Curatorial Administration
+        </p>
+        <h1 className="mt-2 font-serif text-4xl text-ink">Admin panel</h1>
+        <p className="mt-2 text-ink-soft">
+          Monitor gallery activity, manage curator roles, and feature standout exhibitions.
+        </p>
+      </header>
 
       {/* Stats */}
       <section>
         {statsError ? (
-          <ErrorBox text={statsError} onRetry={loadStats} />
+          <ErrorMessage message={statsError} onRetry={loadStats} />
         ) : (
           <div
-            className="grid grid-cols-2 gap-3 sm:grid-cols-5"
+            className="grid grid-cols-2 gap-4 sm:grid-cols-5"
             aria-busy={stats ? undefined : true}
           >
             {!stats && (
@@ -288,82 +260,93 @@ export default function AdminPage() {
         )}
       </section>
 
-      {actionError && <ErrorBox text={actionError} />}
+      <ErrorMessage message={actionError} />
 
       {/* Users */}
       <section>
-        <div className="mb-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+        <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <h2
             ref={usersHeadingRef}
             tabIndex={-1}
-            className="font-serif text-2xl text-neutral-900 outline-none"
+            className="font-serif text-2xl text-ink outline-none"
           >
             Users
           </h2>
           <input
             type="search"
-            placeholder="Search by name or email"
+            aria-label="Search users by name or email"
+            placeholder="Search by name or email…"
             value={userQuery}
             onChange={(e) => {
               setUserQuery(e.target.value);
               setUserPage(1);
             }}
-            className="rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+            className="rounded-lg border border-ink/20 bg-cream px-3.5 py-2 text-sm text-ink placeholder:text-ink-soft/60 focus:border-brass focus:outline-2 focus:outline-offset-0 focus:outline-brass sm:w-64"
           />
         </div>
         {usersError ? (
-          <ErrorBox text={usersError} onRetry={loadUsers} />
+          <ErrorMessage message={usersError} onRetry={loadUsers} />
         ) : usersLoading ? (
-          <TableSkeleton label="Loading users…" columns={4} />
+          <TableSkeleton label="Loading users…" columns={5} />
         ) : users.items.length === 0 ? (
-          <p className="text-neutral-500">No users found.</p>
+          <div className="rounded-2xl border border-dashed border-ink/20 px-6 py-10 text-center">
+            <p className="font-serif text-lg text-ink-soft">No users found.</p>
+          </div>
         ) : (
-          <div className="relative overflow-x-auto rounded-xl border border-neutral-200">
+          <div className="relative overflow-x-auto rounded-2xl border border-ink/12 bg-cream shadow-sm shadow-ink/5">
             <table className="w-full text-left text-sm">
-              <thead className="bg-neutral-50 text-neutral-500">
+              <thead className="bg-cream-dark/65 text-xs font-medium tracking-wider text-ink-soft uppercase">
                 <tr>
-                  <th className="px-3 py-2">Username</th>
-                  <th className="px-3 py-2">Email</th>
-                  <th className="px-3 py-2">Joined</th>
-                  <th className="px-3 py-2">Role</th>
-                  <th className="px-3 py-2">
+                  <th className="px-4 py-3">Username</th>
+                  <th className="px-4 py-3">Email</th>
+                  <th className="px-4 py-3">Joined</th>
+                  <th className="px-4 py-3">Role</th>
+                  <th className="px-4 py-3">
                     <span className="sr-only">Actions</span>
                   </th>
                 </tr>
               </thead>
               <tbody>
                 {users.items.map((user) => (
-                  <tr key={user._id} className="border-t border-neutral-100">
-                    <td className="px-3 py-2 font-medium">
-                      <Link to={curatorPath(user.username)} className="underline">
+                  <tr
+                    key={user._id}
+                    className="border-t border-ink/10 transition-colors hover:bg-cream-dark/35"
+                  >
+                    <td className="px-4 py-3 font-medium text-ink">
+                      <Link
+                        to={curatorPath(user.username)}
+                        className="underline decoration-ink/30 underline-offset-2 hover:text-brass hover:decoration-brass"
+                      >
                         {user.username}
                       </Link>
                     </td>
-                    <td className="px-3 py-2">{user.email}</td>
-                    <td className="px-3 py-2">{new Date(user.createdAt).toLocaleDateString()}</td>
-                    <td className="px-3 py-2">
+                    <td className="px-4 py-3 text-ink-soft">{user.email}</td>
+                    <td className="px-4 py-3 text-ink-soft">{formatDate(user.createdAt)}</td>
+                    <td className="px-4 py-3">
                       <select
                         value={user.role}
                         onChange={(e) => changeRole(user, e.target.value)}
                         aria-label={`Role of ${user.username}`}
-                        className="rounded border border-neutral-300 px-2 py-1"
+                        className="rounded-lg border border-ink/20 bg-cream px-2.5 py-1 text-ink focus:border-brass focus:outline-2 focus:outline-offset-0 focus:outline-brass"
                       >
                         <option value="user">user</option>
                         <option value="admin">admin</option>
                       </select>
                     </td>
-                    <td className="px-3 py-2 text-right">
+                    <td className="px-4 py-3 text-right">
                       {user._id === me?._id ? (
-                        <span className="text-neutral-500">You</span>
+                        <span className="rounded-full bg-brass/15 px-2.5 py-1 text-xs font-medium text-brass">
+                          You
+                        </span>
                       ) : (
-                        <button
-                          type="button"
+                        <Button
+                          size="sm"
+                          variant="dangerGhost"
                           onClick={() => askToConfirm('deleteUser', user)}
                           aria-label={`Delete ${user.username}`}
-                          className="rounded-md border border-red-200 px-3 py-1 text-red-700 hover:bg-red-50"
                         >
                           Delete
-                        </button>
+                        </Button>
                       )}
                     </td>
                   </tr>
@@ -372,7 +355,13 @@ export default function AdminPage() {
             </table>
           </div>
         )}
-        <Pager page={userPage} total={users.total} onChange={setUserPage} />
+        <Pagination
+          page={userPage}
+          total={users.total}
+          limit={PAGE_SIZE}
+          onPageChange={setUserPage}
+          className="mt-5"
+        />
       </section>
 
       {/* Exhibitions */}
@@ -380,72 +369,87 @@ export default function AdminPage() {
         <h2
           ref={exhibitionsHeadingRef}
           tabIndex={-1}
-          className="mb-3 font-serif text-2xl text-neutral-900 outline-none"
+          className="mb-4 font-serif text-2xl text-ink outline-none"
         >
           Published exhibitions
         </h2>
         {exError ? (
-          <ErrorBox text={exError} onRetry={loadExhibitions} />
+          <ErrorMessage message={exError} onRetry={loadExhibitions} />
         ) : exLoading ? (
-          <TableSkeleton label="Loading exhibitions…" columns={4} />
+          <TableSkeleton label="Loading exhibitions…" columns={5} />
         ) : exhibitions.items.length === 0 ? (
-          <p className="text-neutral-500">No published exhibitions yet.</p>
+          <div className="rounded-2xl border border-dashed border-ink/20 px-6 py-10 text-center">
+            <p className="font-serif text-lg text-ink-soft">No published exhibitions yet.</p>
+          </div>
         ) : (
-          <div className="relative overflow-x-auto rounded-xl border border-neutral-200">
+          <div className="relative overflow-x-auto rounded-2xl border border-ink/12 bg-cream shadow-sm shadow-ink/5">
             <table className="w-full text-left text-sm">
-              <thead className="bg-neutral-50 text-neutral-500">
+              <thead className="bg-cream-dark/65 text-xs font-medium tracking-wider text-ink-soft uppercase">
                 <tr>
-                  <th className="px-3 py-2">Title</th>
-                  <th className="px-3 py-2">Owner</th>
-                  <th className="px-3 py-2">Likes</th>
-                  <th className="px-3 py-2">Featured</th>
-                  <th className="px-3 py-2" />
+                  <th className="px-4 py-3">Title</th>
+                  <th className="px-4 py-3">Owner</th>
+                  <th className="px-4 py-3">Likes</th>
+                  <th className="px-4 py-3">Featured</th>
+                  <th className="px-4 py-3">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {exhibitions.items.map((ex) => (
-                  <tr key={ex._id} className="border-t border-neutral-100">
-                    <td className="px-3 py-2">
-                      <Link to={`/exhibitions/${ex._id}`} className="font-medium underline">
+                  <tr
+                    key={ex._id}
+                    className="border-t border-ink/10 transition-colors hover:bg-cream-dark/35"
+                  >
+                    <td className="px-4 py-3">
+                      <Link
+                        to={`/exhibitions/${ex._id}`}
+                        className="font-serif text-base text-ink underline decoration-ink/30 underline-offset-2 hover:text-brass hover:decoration-brass"
+                      >
                         {ex.title}
                       </Link>
                     </td>
-                    <td className="px-3 py-2">
+                    <td className="px-4 py-3 text-ink-soft">
                       {ex.owner?.username && (
-                        <Link to={curatorPath(ex.owner.username)} className="underline">
+                        <Link
+                          to={curatorPath(ex.owner.username)}
+                          className="underline decoration-ink/30 underline-offset-2 hover:text-ink"
+                        >
                           {ex.owner.username}
                         </Link>
                       )}
                     </td>
-                    <td className="px-3 py-2">{ex.likesCount}</td>
-                    <td className="px-3 py-2">
-                      <label className="inline-flex items-center gap-2">
+                    <td className="px-4 py-3 text-ink-soft">{formatNumber(ex.likesCount)}</td>
+                    <td className="px-4 py-3">
+                      <label className="inline-flex cursor-pointer items-center gap-2 text-ink">
                         <input
                           type="checkbox"
                           checked={ex.featured}
                           onChange={() => toggleFeatured(ex)}
+                          className="accent-brass"
                         />
-                        <span>{ex.featured ? 'Yes' : 'No'}</span>
+                        <span>{ex.featured ? 'Featured' : 'Standard'}</span>
                       </label>
                     </td>
-                    <td className="px-3 py-2">
+                    <td className="px-4 py-3">
                       <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
+                        <Button
+                          size="sm"
+                          variant="secondary"
                           onClick={() => askToConfirm('unpublish', ex)}
                           aria-label={`Unpublish “${ex.title}”`}
-                          className="rounded-md border border-neutral-300 px-3 py-1 whitespace-nowrap hover:bg-neutral-50"
+                          className="whitespace-nowrap"
                         >
                           Unpublish
-                        </button>
-                        <button
-                          type="button"
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="dangerGhost"
                           onClick={() => askToConfirm('deleteExhibition', ex)}
                           aria-label={`Delete “${ex.title}”`}
-                          className="rounded-md border border-red-200 px-3 py-1 text-red-700 hover:bg-red-50"
                         >
                           Delete
-                        </button>
+                        </Button>
                       </div>
                     </td>
                   </tr>
@@ -454,7 +458,13 @@ export default function AdminPage() {
             </table>
           </div>
         )}
-        <Pager page={exPage} total={exhibitions.total} onChange={setExPage} />
+        <Pagination
+          page={exPage}
+          total={exhibitions.total}
+          limit={PAGE_SIZE}
+          onPageChange={setExPage}
+          className="mt-5"
+        />
       </section>
 
       <Modal

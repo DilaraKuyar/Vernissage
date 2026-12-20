@@ -1,6 +1,7 @@
 // Search box for the collection. It searches when the user stops typing (400 ms) or presses Enter.
 // With allowEmpty, clearing the box searches with an empty text too (so a page can show its default results).
 import { useEffect, useRef, useState } from 'react';
+import Button from '../ui/Button.jsx';
 
 export default function SearchBar({
   value = '',
@@ -51,14 +52,9 @@ export default function SearchBar({
         placeholder={placeholder}
         aria-label="Search artworks"
         maxLength={100}
-        className="min-w-0 flex-1 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-neutral-900 outline-none focus:border-neutral-900"
+        className="min-w-0 flex-1 rounded-lg border border-ink/20 bg-cream px-4 py-2 text-base text-ink placeholder:text-ink-soft/60 focus:border-brass focus:outline-2 focus:outline-offset-0 focus:outline-brass"
       />
-      <button
-        type="submit"
-        className="rounded-lg bg-neutral-900 px-4 py-2 font-medium text-white hover:bg-neutral-700"
-      >
-        Search
-      </button>
+      <Button type="submit">Search</Button>
     </form>
   );
 }

@@ -7,10 +7,12 @@ import { useSearchParams } from 'react-router';
 import ArtworkGrid from '../components/collection/ArtworkGrid.jsx';
 import DepartmentFilter from '../components/collection/DepartmentFilter.jsx';
 import SearchBar from '../components/collection/SearchBar.jsx';
+import Button from '../components/ui/Button.jsx';
 import { HIGHLIGHTS } from '../config/collection.js';
 import { useCollectionSearch } from '../hooks/useCollectionSearch.js';
 import { useDepartments } from '../hooks/useDepartments.js';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
+import { formatNumber } from '../utils/format.js';
 
 // A department chosen in the filter replaces the highlights' European Paintings.
 export default function CollectionPage() {
@@ -43,19 +45,23 @@ export default function CollectionPage() {
   const handleSearch = useCallback((text) => updateParam('q', text), [updateParam]);
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8">
-      <header className="mb-6">
-        <h1 className="font-serif text-3xl text-neutral-900">The Met Collection</h1>
-        <p className="mt-1 text-neutral-600">
-          Explore public domain artworks from The Metropolitan Museum of Art.
+    <main className="mx-auto max-w-6xl px-4 py-12">
+      <header className="mb-8">
+        <p className="text-xs font-medium tracking-widest text-brass uppercase">
+          The Metropolitan Museum of Art · Open Access
+        </p>
+        <h1 className="mt-2 font-serif text-4xl text-ink">The Met Collection</h1>
+        <p className="mt-2 max-w-2xl text-ink-soft">
+          Explore public domain masterpieces in their true proportions and bring them into your own
+          3D gallery.
         </p>
       </header>
 
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row">
+      <div className="mb-8 flex flex-col gap-3 rounded-2xl border border-ink/10 bg-cream-dark/45 p-4 sm:flex-row sm:items-center">
         <SearchBar
           value={q}
           onSearch={handleSearch}
-          placeholder="Search the collection…"
+          placeholder="Search artists, titles, movements…"
           allowEmpty
         />
         <DepartmentFilter
@@ -67,13 +73,16 @@ export default function CollectionPage() {
       </div>
 
       {!q ? (
-        <h2 className="mb-3 font-serif text-xl text-ink">Highlights from the collection</h2>
+        <div className="mb-5 flex items-baseline justify-between gap-4 border-b border-ink/10 pb-3">
+          <h2 className="font-serif text-2xl text-ink">Highlights from the collection</h2>
+          <span className="text-xs tracking-wide text-ink-soft uppercase">CC0 Public Domain</span>
+        </div>
       ) : (
         !loading &&
         !error &&
         total > 0 && (
-          <p className="mb-3 text-sm text-neutral-500">
-            About {total.toLocaleString()} results for “{q}”
+          <p className="mb-5 text-sm text-ink-soft" role="status">
+            About {formatNumber(total)} results for “{q}”
           </p>
         )
       )}
@@ -84,18 +93,14 @@ export default function CollectionPage() {
         error={error}
         onRetry={retry}
         incomplete={incomplete}
+        layout="masonry"
       />
 
       {hasMore && !loading && !error && (
-        <div className="mt-8 text-center">
-          <button
-            type="button"
-            onClick={loadMore}
-            disabled={loadingMore}
-            className="rounded-lg border border-neutral-300 px-6 py-2 font-medium hover:bg-neutral-50 disabled:opacity-50"
-          >
-            {loadingMore ? 'Loading…' : 'Load more'}
-          </button>
+        <div className="mt-10 text-center">
+          <Button variant="secondary" size="lg" onClick={loadMore} loading={loadingMore}>
+            {loadingMore ? 'Loading…' : 'Load more artworks'}
+          </Button>
         </div>
       )}
     </main>

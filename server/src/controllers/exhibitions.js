@@ -179,8 +179,7 @@ export async function listExhibitions(req, res) {
     // Substring match (case-insensitive) so partial queries like "d" or "de" find matching exhibitions
     const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     filter.$or = [
-      { title: { $regex: escaped, $options: 'i' } },
-      { description: { $regex: escaped, $options: 'i' } },
+      { title: { $regex: escaped, $options: 'i' } }
     ];
   }
   if (featured !== undefined) filter.featured = featured;

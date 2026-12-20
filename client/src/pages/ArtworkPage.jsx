@@ -10,6 +10,8 @@ import {
   updateExhibition,
 } from '../api/exhibitions.js';
 import PhotoStudio from '../components/editor/PhotoStudio.jsx';
+import Button from '../components/ui/Button.jsx';
+import ErrorMessage from '../components/ui/ErrorMessage.jsx';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
 const MAX_SLOTS = 12;
@@ -17,39 +19,39 @@ const MAX_SLOTS = 12;
 function Detail({ label, value }) {
   if (!value) return null;
   return (
-    <div className="border-b border-neutral-200 py-2">
-      <dt className="text-xs uppercase tracking-wide text-neutral-500">{label}</dt>
-      <dd className="text-neutral-900">{value}</dd>
+    <div className="border-b border-ink/10 py-3">
+      <dt className="text-xs font-medium tracking-widest text-brass uppercase">{label}</dt>
+      <dd className="mt-0.5 text-ink">{value}</dd>
     </div>
   );
 }
 
-// Grey shapes in the page's own layout (picture, title, artist, details, buttons) while the artwork loads
+// Warm museum skeleton matching the page layout while the artwork loads
 function ArtworkSkeleton() {
   return (
     <main
-      className="mx-auto grid max-w-6xl animate-pulse gap-8 px-4 py-8 lg:grid-cols-[3fr_2fr]"
+      className="mx-auto grid max-w-6xl animate-pulse gap-10 px-4 py-12 lg:grid-cols-[3fr_2fr]"
       aria-busy="true"
     >
       <span className="sr-only" role="status">
         Loading the artwork…
       </span>
-      <div className="aspect-4/5 max-h-[75vh] w-full rounded-xl bg-cream-dark" />
+      <div className="aspect-4/5 max-h-[75vh] w-full rounded-2xl bg-cream-dark" />
       <div aria-hidden="true">
         <div className="h-3 w-24 rounded bg-cream-dark" />
         <div className="mt-4 h-9 w-4/5 rounded bg-cream-dark" />
         <div className="mt-3 h-5 w-1/2 rounded bg-cream-dark" />
         <div className="mt-8 space-y-4">
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="space-y-1.5">
+            <div key={i} className="space-y-1.5 border-b border-ink/10 pb-3">
               <div className="h-3 w-20 rounded bg-cream-dark" />
               <div className="h-4 w-2/3 rounded bg-cream-dark" />
             </div>
           ))}
         </div>
         <div className="mt-8 flex flex-wrap gap-3">
-          <div className="h-10 w-44 rounded-lg bg-cream-dark" />
-          <div className="h-10 w-52 rounded-lg bg-cream-dark" />
+          <div className="h-10 w-44 rounded-full bg-cream-dark" />
+          <div className="h-10 w-52 rounded-full bg-cream-dark" />
         </div>
       </div>
     </main>
@@ -59,6 +61,7 @@ function ArtworkSkeleton() {
 export default function ArtworkPage() {
   const { metObjectId } = useParams();
   const [artwork, setArtwork] = useState(null);
+  const [imageFailed, setImageFailed] = useState(false);
   const [error, setError] = useState('');
   const [reloadCount, setReloadCount] = useState(0);
   useDocumentTitle(artwork ? artwork.title : error ? 'Artwork not found' : 'Artwork');
@@ -74,6 +77,7 @@ export default function ArtworkPage() {
   useEffect(() => {
     let active = true;
     setArtwork(null);
+    setImageFailed(false);
     setError('');
     setMyExhibitions(null);
     setMessage(null);
@@ -138,15 +142,12 @@ export default function ArtworkPage() {
 
   if (error) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-16 text-center">
-        <p className="text-red-700">{error}</p>
-        <div className="mt-4 flex justify-center gap-4">
-          <button type="button" onClick={() => setReloadCount((n) => n + 1)} className="underline">
-            Try again
-          </button>
-          <Link to="/collection" className="underline">
-            Back to the collection
-          </Link>
+      <main className="mx-auto max-w-2xl px-4 py-16">
+        <ErrorMessage message={error} onRetry={() => setReloadCount((n) => n + 1)} />
+        <div className="mt-6 text-center">
+          <Button to="/collection" variant="secondary">
+            ← Back to the collection
+          </Button>
         </div>
       </main>
     );
@@ -155,74 +156,91 @@ export default function ArtworkPage() {
   if (!artwork) return <ArtworkSkeleton />;
 
   return (
-    <main className="mx-auto grid max-w-6xl gap-8 px-4 py-8 lg:grid-cols-[3fr_2fr]">
-      <div className="flex items-start justify-center rounded-xl bg-neutral-100 p-4">
-        <img
-          src={metImageUrl(artwork.metObjectId, 'large')}
-          alt={artwork.title}
-          className="max-h-[75vh] w-auto object-contain shadow-lg"
-        />
+    <main className="mx-auto grid max-w-6xl gap-10 px-4 py-12 lg:grid-cols-[3fr_2fr]">
+      <div className="flex items-center justify-center rounded-2xl border border-ink/10 bg-cream-dark/70 p-6 sm:p-8">
+        {imageFailed ? (
+          <div className="flex aspect-4/3 w-full items-center justify-center rounded-xl border border-ink/10 bg-cream text-sm text-ink-soft">
+            Image unavailable
+          </div>
+        ) : (
+          <img
+            src={metImageUrl(artwork.metObjectId, 'large')}
+            alt={artwork.title}
+            onError={() => setImageFailed(true)}
+            className="max-h-[75vh] w-auto object-contain shadow-[0_14px_36px_-10px_rgba(31,26,22,0.28)] ring-1 ring-ink/15"
+          />
+        )}
       </div>
 
       <section>
-        <Link to="/collection" className="text-sm text-neutral-500 hover:underline">
-          ← Collection
+        <Link
+          to="/collection"
+          className="inline-flex items-center gap-1 text-sm text-ink-soft transition-colors hover:text-ink"
+        >
+          ← Back to collection
         </Link>
-        <h1 className="mt-2 font-serif text-3xl text-neutral-900">{artwork.title}</h1>
-        <p className="mt-1 text-lg text-neutral-700">{artwork.artist || 'Unknown artist'}</p>
+        <h1 className="mt-3 font-serif text-3xl leading-tight text-ink sm:text-4xl">
+          {artwork.title}
+        </h1>
+        <p className="mt-2 text-lg text-ink-soft">{artwork.artist || 'Unknown artist'}</p>
 
-        <dl className="mt-6">
+        <dl className="mt-6 border-t border-ink/10">
           <Detail label="Date" value={artwork.date} />
           <Detail label="Medium" value={artwork.medium} />
           <Detail label="Culture" value={artwork.culture} />
           <Detail label="Department" value={artwork.department} />
         </dl>
 
-        <div className="mt-6 flex flex-wrap gap-3">
-          <button
-            type="button"
-            onClick={openExhibitionList}
-            className="rounded-lg bg-neutral-900 px-4 py-2 font-medium text-white hover:bg-neutral-700"
-          >
-            Add to my exhibition
-          </button>
-          <button
-            type="button"
-            onClick={() => setStudioOpen(true)}
-            className="rounded-lg border border-neutral-300 px-4 py-2 hover:bg-neutral-50"
-          >
+        <div className="mt-7 flex flex-wrap gap-3">
+          <Button onClick={openExhibitionList}>Add to my exhibition</Button>
+          <Button variant="secondary" onClick={() => setStudioOpen(true)}>
             Paint my photo in this style
-          </button>
+          </Button>
         </div>
 
         {/* List of my exhibitions to choose from */}
         {myExhibitions && (
-          <div className="mt-4 rounded-xl border border-neutral-200 p-3">
+          <div className="mt-5 rounded-2xl border border-ink/15 bg-cream p-4 shadow-sm shadow-ink/5">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="text-xs font-medium tracking-widest text-brass uppercase">
+                Choose an exhibition
+              </p>
+              <button
+                type="button"
+                onClick={() => setMyExhibitions(null)}
+                className="text-xs text-ink-soft underline underline-offset-2 hover:text-ink"
+              >
+                Close
+              </button>
+            </div>
             {myExhibitions.length === 0 ? (
-              <p className="text-sm text-neutral-600">
+              <p className="text-sm text-ink-soft">
                 You have no exhibitions yet.{' '}
-                <Link to="/exhibitions/new" className="underline">
+                <Link
+                  to="/exhibitions/new"
+                  className="font-medium text-ink underline underline-offset-2 hover:text-brass"
+                >
                   Create one
                 </Link>
               </p>
             ) : (
-              <ul className="divide-y divide-neutral-100">
+              <ul className="divide-y divide-ink/10">
                 {myExhibitions.map((ex) => (
-                  <li key={ex._id} className="flex items-center justify-between gap-3 py-2">
-                    <span className="text-sm">
+                  <li key={ex._id} className="flex items-center justify-between gap-3 py-2.5">
+                    <span className="text-sm text-ink">
                       {ex.title}{' '}
-                      <span className="text-neutral-400">
+                      <span className="text-ink-soft">
                         ({ex.itemsCount}/{MAX_SLOTS}, {ex.status})
                       </span>
                     </span>
-                    <button
-                      type="button"
+                    <Button
+                      size="sm"
+                      variant="secondary"
                       disabled={adding || ex.itemsCount >= MAX_SLOTS}
                       onClick={() => addToExhibition(ex)}
-                      className="rounded-md border border-neutral-300 px-3 py-1 text-sm hover:bg-neutral-50 disabled:opacity-40"
                     >
                       Add here
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>
@@ -233,23 +251,33 @@ export default function ArtworkPage() {
         {message && (
           <p
             role={message.type === 'error' ? 'alert' : 'status'}
-            className={`mt-4 rounded-lg p-3 text-sm ${
-              message.type === 'error' ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-800'
+            className={`mt-5 rounded-xl border px-4 py-3 text-sm ${
+              message.type === 'error'
+                ? 'border-red-700/25 bg-red-700/5 text-red-700'
+                : 'border-brass/35 bg-brass/10 text-ink'
             }`}
           >
             {message.text}{' '}
             {message.link && (
-              <Link to={message.link} className="underline">
+              <Link
+                to={message.link}
+                className="font-medium underline underline-offset-2 hover:text-brass"
+              >
                 Open the editor
               </Link>
             )}
           </p>
         )}
 
-        <p className="mt-8 text-xs text-neutral-500">
+        <p className="mt-8 border-t border-ink/10 pt-4 text-xs text-ink-soft">
           Source: The Metropolitan Museum of Art, CC0.{' '}
           {artwork.objectURL && (
-            <a href={artwork.objectURL} target="_blank" rel="noreferrer" className="underline">
+            <a
+              href={artwork.objectURL}
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium text-ink underline underline-offset-2 hover:text-brass"
+            >
               View on metmuseum.org ↗
             </a>
           )}
