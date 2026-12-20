@@ -18,6 +18,7 @@ import { validate } from '../middleware/validate.js';
 import { commentBodySchema, commentListQuerySchema } from '../validators/comments.js';
 import {
   createExhibitionSchema,
+  inviteUserSchema,
   listExhibitionsQuerySchema,
   reactionBodySchema,
   updateExhibitionSchema,
@@ -32,7 +33,12 @@ router.post('/', auth, validate(createExhibitionSchema), c.createExhibition);
 router.patch('/:id', auth, validate(updateExhibitionSchema), c.updateExhibition);
 router.delete('/:id', auth, c.deleteExhibition);
 
-router.post('/:id/view', publicActionLimiter, c.addView);
+router.post('/:id/invite-link', auth, c.generateInviteLink);
+router.delete('/:id/invite-link', auth, c.revokeInviteLink);
+router.post('/:id/invites', auth, validate(inviteUserSchema), c.addInvitedUser);
+router.delete('/:id/invites/:userId', auth, c.removeInvitedUser);
+
+router.post('/:id/view', publicActionLimiter, optionalAuth, c.addView);
 router.post('/:id/like', auth, c.toggleLike);
 router.post(
   '/:id/items/:itemKey/reactions',

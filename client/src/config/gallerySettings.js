@@ -67,7 +67,5 @@ export const SPOT_DECAY = 1.5;
 // --- Rendering / layout ---
 export const NARROW_SCREEN_PX = 768; // below this width spotlights are off and pages open the list view
 export const CAMERA_FOV = 60;
-export const TITLE_FONT_URL =
-  'https://cdn.jsdelivr.net/fontsource/fonts/playfair-display@latest/latin-400-normal.woff';
-export const LABEL_FONT_URL =
-  'https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-400-normal.woff';
+export const TITLE_FONT_URL = '/fonts/playfair-display-latin-400-normal.woff';
+export const LABEL_FONT_URL = '/fonts/inter-latin-400-normal.woff';

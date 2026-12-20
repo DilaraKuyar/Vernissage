@@ -4,6 +4,7 @@
 // same in zod 3 and zod 4 are used: a message string per check, and { message } for wrong types and
 // enum values.
 import { z } from 'zod';
+import { VISIBILITY_MODES } from '../models/Exhibition.js';
 import { REACTION_TYPES } from '../models/Reaction.js';
 
 import { limitField, pageField } from './common.js';
@@ -81,6 +82,9 @@ const baseFields = {
   roomTheme: z.enum(['white', 'dark', 'warm'], {
     message: 'Room theme must be white, dark or warm.',
   }),
+  visibility: z.enum(VISIBILITY_MODES, {
+    message: 'Visibility must be public, private or unlisted.',
+  }),
   items: itemsSchema,
 };
 
@@ -89,6 +93,7 @@ export const createExhibitionSchema = z.object({
   title: baseFields.title,
   description: baseFields.description.optional().default(''),
   roomTheme: baseFields.roomTheme.optional().default('white'),
+  visibility: baseFields.visibility.optional().default('public'),
   items: baseFields.items.optional().default([]),
 });
 
@@ -98,6 +103,7 @@ export const updateExhibitionSchema = z
     title: baseFields.title.optional(),
     description: baseFields.description.optional(),
     roomTheme: baseFields.roomTheme.optional(),
+    visibility: baseFields.visibility.optional(),
     items: baseFields.items.optional(),
     coverMetObjectId: z
       .number({ message: 'Invalid cover artwork.' })
@@ -110,6 +116,14 @@ export const updateExhibitionSchema = z
       .optional(),
   })
   .refine((body) => Object.keys(body).length > 0, { message: 'Nothing to update.' });
+
+export const inviteUserSchema = z.object({
+  identifier: z
+    .string({ message: 'Enter a username or email.' })
+    .trim()
+    .min(2, 'Enter a username or email.')
+    .max(120, 'Username or email is too long.'),
+});
 
 export const listExhibitionsQuerySchema = z.object({
   q: z.string().trim().max(100, 'Search text must be at most 100 characters.').optional(),

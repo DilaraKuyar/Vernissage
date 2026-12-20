@@ -12,7 +12,7 @@ import { getApiError, isCanceled } from '../api/http.js';
 
 const OBJECT_ID = /^[a-f0-9]{24}$/i; // anything else can't be an exhibition id
 
-export function useExhibition(id) {
+export function useExhibition(id, invite) {
   const [state, setState] = useState({
     exhibition: null,
     loading: true,
@@ -29,7 +29,7 @@ export function useExhibition(id) {
     }
     const controller = new AbortController();
     setState({ exhibition: null, loading: true, error: null, notFound: false });
-    getExhibition(id, undefined, { signal: controller.signal })
+    getExhibition(id, undefined, { signal: controller.signal, invite })
       .then((exhibition) => setState({ exhibition, loading: false, error: null, notFound: false }))
       .catch((err) => {
         if (isCanceled(err)) return;
@@ -46,14 +46,14 @@ export function useExhibition(id) {
       controller.abort();
       silent.current.controller?.abort(); // a refresh of the old exhibition is not needed any more
     };
-  }, [id, reloadCount]);
+  }, [id, invite, reloadCount]);
 
   const reload = useCallback(() => setReloadCount((count) => count + 1), []);
 
   const refresh = useCallback(() => {
     if (silent.current.promise) return silent.current.promise; // never two at the same time
     const controller = new AbortController();
-    const promise = getExhibition(id, undefined, { signal: controller.signal })
+    const promise = getExhibition(id, undefined, { signal: controller.signal, invite })
       .then((fresh) =>
         setState((old) => (old.exhibition?._id === fresh._id ? { ...old, exhibition: fresh } : old))
       )
@@ -65,7 +65,7 @@ export function useExhibition(id) {
       });
     silent.current = { promise, controller };
     return promise;
-  }, [id]);
+  }, [id, invite]);
 
   const update = useCallback((changes) => {
     setState((old) => {

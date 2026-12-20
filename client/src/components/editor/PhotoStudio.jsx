@@ -29,6 +29,7 @@ import { DEFAULT_PAINT_OPTIONS, STYLE_SUGGESTIONS } from '../../config/styleSugg
 import { useCollectionSearch } from '../../hooks/useCollectionSearch.js';
 import ArtworkGrid from '../collection/ArtworkGrid.jsx';
 import SearchBar from '../collection/SearchBar.jsx';
+import Button from '../ui/Button.jsx';
 
 const PREVIEW_MAX_SIDE = 512; // small copy for the quick preview while the sliders move
 const QUICK_PREVIEW_DELAY = 150; // ms after the last change: the small copy, painted to look like the saved one
@@ -100,13 +101,17 @@ function drawPixels(canvas, width, height, buffer) {
   canvas.getContext('2d').putImageData(pixels, 0, 0);
 }
 
+function closePhoto(photo) {
+  if (photo && typeof photo.close === 'function') photo.close();
+}
+
 function canvasToBlob(canvas, quality) {
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
 }
 
-// The photo at the studio's working size, as a JPEG under 1 MB (kept so the painting can be edited later)
-async function photoToJpeg(photo) {
-  const pixels = toImageData(photo, FINAL_MAX_SIDE);
+// The photo at the studio's working size (ImageData), as a JPEG under 1 MB (kept so the painting
+// can be edited later without holding an open ImageBitmap in GPU memory)
+async function imageDataToJpeg(pixels) {
   const canvas = document.createElement('canvas');
   canvas.width = pixels.width;
   canvas.height = pixels.height;
@@ -126,55 +131,84 @@ async function toJpegUnderLimit(canvas) {
 
 // ---------- Talking to the worker ----------
 
-function usePaintWorker(active) {
+function usePaintWorker(active, onError) {
   const workerRef = useRef(null);
   const pending = useRef(new Map());
   const nextId = useRef(1);
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
 
-  // Start the worker when the modal opens, stop it when it closes
+  // Start the worker when the modal opens, stop it when it closes or unmounts
   useEffect(() => {
     if (!active) return undefined;
-    const worker = new Worker(new URL('../../utils/paintify/paintify.worker.js', import.meta.url), {
-      type: 'module',
-    });
+    const requests = pending.current;
+    const failAll = (message) => {
+      requests.forEach((r) => r.reject(new Error(message)));
+      requests.clear();
+    };
+
+    let worker;
+    try {
+      worker = new Worker(new URL('../../utils/paintify/paintify.worker.js', import.meta.url), {
+        type: 'module',
+      });
+    } catch {
+      onErrorRef.current?.('The painting engine could not start. Please try again.');
+      return undefined;
+    }
+
     worker.onmessage = (event) => {
       const { id, error, ...result } = event.data;
-      const request = pending.current.get(id);
+      const request = requests.get(id);
       if (!request) return;
-      pending.current.delete(id);
+      requests.delete(id);
       if (error) request.reject(new Error(error));
       else request.resolve(result);
     };
+    worker.onerror = (event) => {
+      event.preventDefault?.();
+      const message = event.message || 'The painting engine crashed. Please try again.';
+      failAll(message);
+      onErrorRef.current?.(message);
+    };
+    worker.onmessageerror = () => {
+      const message = 'Could not read the painted image from the worker. Please try again.';
+      failAll(message);
+      onErrorRef.current?.(message);
+    };
     workerRef.current = worker;
-    const requests = pending.current;
     return () => {
       worker.terminate();
       workerRef.current = null;
-      requests.forEach((r) => r.reject(new Error('cancelled')));
-      requests.clear();
+      failAll('cancelled');
     };
   }, [active]);
 
   // Sends a copy of the pixels to the worker and waits for the painted result
   return useCallback((imageData, style, options) => {
     const worker = workerRef.current;
-    if (!worker) return Promise.reject(new Error('cancelled'));
+    if (!worker) return Promise.reject(new Error('The painting engine is not ready.'));
     const id = nextId.current++;
     const buffer = imageData.data.slice().buffer;
     const stylePayload = style ? { key: style.key, buffer: style.data.slice().buffer } : null;
     return new Promise((resolve, reject) => {
       pending.current.set(id, { resolve, reject });
-      worker.postMessage(
-        {
-          id,
-          width: imageData.width,
-          height: imageData.height,
-          buffer,
-          style: stylePayload,
-          options,
-        },
-        [buffer]
-      );
+      try {
+        worker.postMessage(
+          {
+            id,
+            width: imageData.width,
+            height: imageData.height,
+            buffer,
+            style: stylePayload,
+            options,
+          },
+          [buffer]
+        );
+      } catch (err) {
+        pending.current.delete(id);
+        reject(err instanceof Error ? err : new Error('Failed to send image to worker.'));
+      }
     });
   }, []);
 }
@@ -182,11 +216,12 @@ function usePaintWorker(active) {
 // ---------- Small UI parts ----------
 
 function Slider({ label, value, min, max, step, onChange, display }) {
+  const pct = max > min ? ((value - min) / (max - min)) * 100 : 0;
   return (
     <label className="block">
-      <span className="flex justify-between text-sm text-neutral-700">
+      <span className="flex justify-between text-sm text-ink">
         <span>{label}</span>
-        <span className="tabular-nums text-neutral-500">{display(value)}</span>
+        <span className="tabular-nums text-ink-soft">{display(value)}</span>
       </span>
       <input
         type="range"
@@ -194,8 +229,9 @@ function Slider({ label, value, min, max, step, onChange, display }) {
         max={max}
         step={step}
         value={value}
+        style={{ '--slider-pct': `${pct}%` }}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="mt-1 w-full accent-neutral-900"
+        className="museum-slider mt-2 w-full"
       />
     </label>
   );
@@ -206,7 +242,7 @@ function StyleSearch({ onPick }) {
   const [q, setQ] = useState('');
   const { items, incomplete, loading, error, retry } = useCollectionSearch({ q, limit: 8 });
   return (
-    <div className="mt-2 space-y-2 rounded-lg border border-neutral-200 p-2">
+    <div className="mt-2.5 space-y-2 rounded-xl border border-ink/15 bg-cream-dark/45 p-3">
       <SearchBar value={q} onSearch={setQ} placeholder="Search a painting…" />
       {q && (
         <ArtworkGrid
@@ -234,11 +270,14 @@ export default function PhotoStudio({
   saveLabel = 'Hang on the wall',
   editArtwork = null,
 }) {
-  const paint = usePaintWorker(open);
+  const handleWorkerError = useCallback((message) => {
+    setBusy('');
+    setError(message);
+  }, []);
+  const paint = usePaintWorker(open, handleWorkerError);
   const previewCanvas = useRef(null);
   const originalCanvas = useRef(null);
   const styleCache = useRef(new Map());
-  const photoRef = useRef(null); // full size photo (used when saving)
   const photoChanged = useRef(false); // editing: a new photo replaces the saved original
 
   const [photoPreview, setPhotoPreview] = useState(null); // small ImageData
@@ -284,7 +323,6 @@ export default function PhotoStudio({
     setPhotoPreview(null);
     setPhotoFull(null);
     setPhotoName('');
-    photoRef.current = null;
     photoChanged.current = false;
     setOptions({ ...DEFAULT_PAINT_OPTIONS, ...pickDefined(edit?.settings) });
     setShowOriginal(false);
@@ -304,9 +342,13 @@ export default function PhotoStudio({
     getUserArtworkOriginal(editId, { signal: controller.signal })
       .then((blob) => loadPhoto(blob))
       .then((photo) => {
-        if (controller.signal.aborted) return;
-        showPhoto(photo);
-        setBusy('');
+        try {
+          if (controller.signal.aborted) return;
+          showPhoto(photo);
+          setBusy('');
+        } finally {
+          closePhoto(photo);
+        }
       })
       .catch((err) => {
         if (controller.signal.aborted || isCanceled(err)) return;
@@ -385,7 +427,10 @@ export default function PhotoStudio({
       }
     };
     const fail = (err) => {
-      if (active && err.message !== 'cancelled') setError(err.message);
+      if (active && err.message !== 'cancelled') {
+        setError(err.message);
+        setBusy((b) => (b === 'preview' ? '' : b));
+      }
     };
     const quick = setTimeout(() => {
       setBusy((b) => (b === 'saving' ? b : 'preview'));
@@ -410,9 +455,8 @@ export default function PhotoStudio({
     };
   }, [open, photoPreview, photoFull, styleData, options, paint]);
 
-  // A new photo: keep the full one for saving, a 1024 px copy (the saved size) and a small one for quick previews
+  // A new photo: extract a 1024 px copy (saved size) and a smaller copy for quick previews
   function showPhoto(photo) {
-    photoRef.current = photo;
     setPhotoPreview(toImageData(photo, PREVIEW_MAX_SIDE));
     setPhotoFull(toImageData(photo, FINAL_MAX_SIDE));
   }
@@ -430,7 +474,11 @@ export default function PhotoStudio({
     }
     try {
       const photo = await loadPhoto(file);
-      showPhoto(photo);
+      try {
+        showPhoto(photo);
+      } finally {
+        closePhoto(photo);
+      }
       photoChanged.current = true;
       setPhotoName(file.name);
       setShowOriginal(false);
@@ -513,7 +561,7 @@ export default function PhotoStudio({
       form.append('image', blob, 'painting.jpg');
       // The photo is sent again only when it is new (editing keeps the saved original otherwise)
       if (!editing || photoChanged.current) {
-        form.append('original', await photoToJpeg(photoRef.current), 'original.jpg');
+        form.append('original', await imageDataToJpeg(photoFull), 'original.jpg');
       }
       form.append('title', cleanTitle);
       form.append('styleMetObjectId', String(style.metObjectId));
@@ -541,21 +589,24 @@ export default function PhotoStudio({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-2 sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-2 backdrop-blur-[2px] sm:p-4"
       onMouseDown={(e) => e.target === e.currentTarget && !saving && onClose?.()}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="photostudio-title"
-        className="max-h-[95vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-4 shadow-xl sm:p-6"
+        className="max-h-[95vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-ink/15 bg-cream p-4 shadow-2xl shadow-ink/30 sm:p-6"
       >
-        <div className="mb-4 flex items-start justify-between gap-4">
+        <div className="mb-5 flex items-start justify-between gap-4 border-b border-ink/10 pb-4">
           <div>
-            <h2 id="photostudio-title" className="font-serif text-2xl text-neutral-900">
+            <p className="text-xs font-medium tracking-widest text-brass uppercase">
+              Browser Atelier
+            </p>
+            <h2 id="photostudio-title" className="mt-0.5 font-serif text-2xl text-ink sm:text-3xl">
               {editing ? 'Edit your painting' : 'PhotoStudio'}
             </h2>
-            <p className="text-sm text-neutral-600">
+            <p className="mt-1 text-sm text-ink-soft">
               {editing
                 ? 'Change the style, the sliders or the title. Every exhibition shows the new version.'
                 : 'Turn your photo into a painting in the style of a Met masterpiece.'}
@@ -566,7 +617,7 @@ export default function PhotoStudio({
             onClick={onClose}
             disabled={saving}
             aria-label="Close"
-            className="rounded-full p-2 text-xl leading-none text-neutral-500 hover:bg-neutral-100"
+            className="rounded-full p-2 text-xl leading-none text-ink-soft transition-colors hover:bg-cream-dark hover:text-ink focus-visible:outline-2 focus-visible:outline-brass disabled:opacity-40"
           >
             ×
           </button>
@@ -580,35 +631,50 @@ export default function PhotoStudio({
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
-              className={`relative flex min-h-72 items-center justify-center overflow-hidden rounded-xl border-2 border-dashed transition-colors ${
-                dragOver ? 'border-brass bg-brass/10' : 'border-transparent bg-neutral-100'
+              className={`relative flex min-h-72 items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed transition-colors ${
+                dragOver ? 'border-brass bg-brass/10' : 'border-ink/15 bg-cream-dark/70'
               }`}
             >
               {busy === 'opening' ? (
-                <p role="status" className="p-8 text-sm text-neutral-600">
+                <p role="status" className="p-8 text-sm text-ink-soft">
                   Opening your photo…
                 </p>
               ) : photoPreview ? (
                 <>
                   <canvas
                     ref={previewCanvas}
-                    className={`max-h-[60vh] max-w-full ${showOriginal ? 'hidden' : ''}`}
+                    className={`max-h-[60vh] max-w-full shadow-md shadow-ink/15 ${showOriginal ? 'hidden' : ''}`}
                     aria-label="Painted preview"
                   />
                   <canvas
                     ref={originalCanvas}
-                    className={`max-h-[60vh] max-w-full ${showOriginal ? '' : 'hidden'}`}
+                    className={`max-h-[60vh] max-w-full shadow-md shadow-ink/15 ${showOriginal ? '' : 'hidden'}`}
                     aria-label="Original photo"
                   />
                 </>
               ) : (
-                <label className="flex cursor-pointer flex-col items-center gap-2 rounded-lg p-8 text-center text-neutral-600 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brass">
-                  <span className="text-4xl" aria-hidden="true">
-                    🖼️
+                <label className="flex cursor-pointer flex-col items-center gap-2.5 rounded-xl p-8 text-center text-ink-soft focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-antique-gold">
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex size-14 items-center justify-center rounded-full border border-antique-gold/35 bg-ivory/85 text-antique-gold shadow-sm shadow-ink/5"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      className="size-6"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+                      <circle cx="9" cy="10" r="1.5" />
+                      <path d="m20.5 16-4.8-4.8a1.5 1.5 0 0 0-2.1 0L7 17.8" />
+                    </svg>
                   </span>
-                  <span className="font-medium">Choose a photo</span>
+                  <span className="font-serif text-lg text-ink">Choose a photo</span>
                   <span className="text-sm">or drag and drop it here</span>
-                  <span className="text-xs">JPG, PNG or WebP, up to 10 MB</span>
+                  <span className="text-xs text-ink-soft/80">JPG, PNG or WebP, up to 10 MB</span>
                   <input
                     type="file"
                     accept={ACCEPTED_TYPES.join(',')}
@@ -626,31 +692,35 @@ export default function PhotoStudio({
                 </div>
               )}
               {busy && (
-                <div className="absolute right-3 top-3 rounded-full bg-white/90 px-3 py-1 text-xs text-neutral-700 shadow">
+                <div className="absolute top-3 right-3 rounded-full border border-ink/10 bg-cream/95 px-3 py-1 text-xs font-medium text-ink shadow">
                   {saving ? 'Saving…' : busy === 'opening' ? 'Opening…' : 'Painting…'}
                 </div>
               )}
             </div>
 
             {photoPreview && (
-              <div className="mt-2 flex items-center justify-between text-sm">
-                <div className="inline-flex overflow-hidden rounded-lg border border-neutral-300">
+              <div className="mt-3 flex items-center justify-between text-sm">
+                <div className="inline-flex overflow-hidden rounded-full border border-ink/20 bg-cream">
                   <button
                     type="button"
                     onClick={() => setShowOriginal(true)}
-                    className={`px-3 py-1 ${showOriginal ? 'bg-neutral-900 text-white' : ''}`}
+                    className={`px-3.5 py-1 text-xs font-medium transition-colors ${
+                      showOriginal ? 'bg-ink text-cream' : 'text-ink hover:bg-cream-dark'
+                    }`}
                   >
                     Before
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowOriginal(false)}
-                    className={`px-3 py-1 ${showOriginal ? '' : 'bg-neutral-900 text-white'}`}
+                    className={`px-3.5 py-1 text-xs font-medium transition-colors ${
+                      showOriginal ? 'text-ink hover:bg-cream-dark' : 'bg-ink text-cream'
+                    }`}
                   >
                     After
                   </button>
                 </div>
-                <label className="cursor-pointer rounded text-neutral-600 underline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brass">
+                <label className="cursor-pointer rounded text-xs font-medium text-ink-soft underline underline-offset-2 transition-colors hover:text-ink focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brass">
                   Change photo
                   <input
                     type="file"
@@ -661,24 +731,26 @@ export default function PhotoStudio({
                 </label>
               </div>
             )}
-            {photoName && <p className="mt-1 truncate text-xs text-neutral-400">{photoName}</p>}
+            {photoName && <p className="mt-1.5 truncate text-xs text-ink-soft">{photoName}</p>}
             {notice && (
               <p role="status" className="mt-2 text-sm text-ink-soft">
                 {notice}
               </p>
             )}
 
-            <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">
-              Everyone can see the paintings in a published exhibition. Your original photo is kept
-              only so you can edit the painting later, and only you can see it. If there are people
-              in your photo, make sure they are okay with it.
+            <p className="mt-4 border-t border-ink/10 pt-3 text-[11px] leading-relaxed text-ink-soft/85">
+              Paintings in a published exhibition are visible to all visitors. Your original photo
+              stays private so you can re-edit later. Please ensure anyone pictured has given
+              consent.
             </p>
           </div>
 
           {/* Settings */}
           <div className="space-y-5">
             <fieldset>
-              <legend className="mb-2 text-sm font-medium text-neutral-900">Style painting</legend>
+              <legend className="mb-2 text-xs font-medium tracking-widest text-brass uppercase">
+                Style painting
+              </legend>
               <div className="grid grid-cols-4 gap-2">
                 {styles.map((s) => (
                   <button
@@ -687,10 +759,10 @@ export default function PhotoStudio({
                     title={`${s.title}${s.artist ? ` — ${s.artist}` : ''}`}
                     onClick={() => setStyle(s)}
                     aria-pressed={style?.metObjectId === s.metObjectId}
-                    className={`aspect-square overflow-hidden rounded-lg border-2 ${
+                    className={`aspect-square overflow-hidden rounded-xl border-2 transition ${
                       style?.metObjectId === s.metObjectId
-                        ? 'border-neutral-900'
-                        : 'border-transparent'
+                        ? 'border-brass ring-2 ring-brass/40'
+                        : 'border-ink/10 hover:border-ink/30'
                     }`}
                   >
                     <img
@@ -702,15 +774,15 @@ export default function PhotoStudio({
                 ))}
               </div>
               {style && (
-                <p className="mt-1 text-xs text-neutral-500">
-                  {style.title}
+                <p className="mt-1.5 text-xs text-ink-soft">
+                  <span className="font-medium text-ink">{style.title}</span>
                   {style.artist ? ` — ${style.artist}` : ''}
                 </p>
               )}
               <button
                 type="button"
                 onClick={() => setShowSearch((v) => !v)}
-                className="mt-1 text-xs text-neutral-600 underline"
+                className="mt-1.5 text-xs font-medium text-ink-soft underline underline-offset-2 transition-colors hover:text-brass"
               >
                 {showSearch ? 'Hide search' : 'Search for another painting'}
               </button>
@@ -746,40 +818,42 @@ export default function PhotoStudio({
             />
 
             <label className="block">
-              <span className="text-sm font-medium text-neutral-900">Title</span>
+              <span className="text-sm font-medium text-ink">Title</span>
               <input
                 type="text"
                 value={title}
                 maxLength={80}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="My painting"
-                className="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2"
+                className="mt-1 w-full rounded-lg border border-ink/20 bg-cream px-3 py-2 text-ink placeholder:text-ink-soft/60 focus:border-brass focus:outline-2 focus:outline-offset-0 focus:outline-brass"
               />
             </label>
 
             {error && (
-              <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+              <p
+                role="alert"
+                className="rounded-xl border border-red-700/25 bg-red-700/5 p-3 text-sm text-red-700"
+              >
                 {error}
               </p>
             )}
 
-            <div className="flex gap-3">
-              <button
-                type="button"
+            <div className="flex gap-3 pt-1">
+              <Button
                 onClick={handleSave}
                 disabled={!photoFull || !styleData || saving}
-                className="flex-1 rounded-lg bg-neutral-900 px-4 py-2 font-medium text-white hover:bg-neutral-700 disabled:opacity-40"
+                loading={saving}
+                className="flex-1"
               >
                 {saving ? 'Saving…' : saveLabel}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="secondary"
                 onClick={() => setOptions(DEFAULT_PAINT_OPTIONS)}
                 disabled={saving}
-                className="rounded-lg border border-neutral-300 px-4 py-2 text-neutral-700 hover:bg-neutral-50"
               >
                 Reset
-              </button>
+              </Button>
             </div>
           </div>
         </div>

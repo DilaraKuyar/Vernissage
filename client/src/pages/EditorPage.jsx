@@ -19,10 +19,12 @@ import { createExhibition, updateExhibition } from '../api/exhibitions.js';
 import { getApiError } from '../api/http.js';
 import { getUserArtworkUsage, updateUserArtwork } from '../api/userArtworks.js';
 import ArtworkPicker, { DragPreview } from '../components/editor/ArtworkPicker.jsx';
+import { AutoArrangeBar, MovementGuide } from '../components/editor/CuratorialAssistant.jsx';
 import ExhibitionForm from '../components/editor/ExhibitionForm.jsx';
 import PhotoStudio from '../components/editor/PhotoStudio.jsx';
 import WallSlots from '../components/editor/WallSlots.jsx';
 import WallTextEditor from '../components/editor/WallTextEditor.jsx';
+import ExhibitionAccessPanel from '../components/exhibitions/ExhibitionAccessPanel.jsx';
 import ExhibitionNotFound from '../components/exhibitions/ExhibitionNotFound.jsx';
 import { GalleryScene } from '../components/gallery3d/index.js';
 import Button from '../components/ui/Button.jsx';
@@ -34,6 +36,11 @@ import { useAuth } from '../hooks/useAuth.js';
 import { useCollectionSearch } from '../hooks/useCollectionSearch.js';
 import { useExhibition } from '../hooks/useExhibition.js';
 import { useMyArtworks } from '../hooks/useMyArtworks.js';
+import {
+  MOVEMENTS,
+  measureItemsColors,
+  suggestRoomLayout,
+} from '../utils/curatorialLayout.js';
 import {
   MIN_ITEMS_TO_PUBLISH,
   artworkKey,
@@ -153,12 +160,20 @@ function SaveState({ isNew, dirty, status, children }) {
 }
 
 // exhibitionId: null for a new exhibition. initial: editor state (utils/editorState.js).
-function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
+function Editor({
+  exhibitionId = null,
+  initial,
+  initialStatus = 'draft',
+  initialInviteToken = null,
+  initialInvitedUsers = [],
+}) {
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
   const [state, setState] = useState(initial);
   const [status, setStatus] = useState(initialStatus);
+  const [inviteToken, setInviteToken] = useState(initialInviteToken);
+  const [invitedUsers, setInvitedUsers] = useState(initialInvitedUsers);
   const [savedPayload, setSavedPayload] = useState(() => JSON.stringify(toPayload(initial)));
   const [errors, setErrors] = useState({});
   const [saveError, setSaveError] = useState(location.state?.notice ?? '');
@@ -167,6 +182,11 @@ function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
   const [armed, setArmed] = useState(null); // artwork waiting for a tap on a place
   const [dragged, setDragged] = useState(null); // artwork under the pointer
   const [query, setQuery] = useState('');
+  const [movementId, setMovementId] = useState(null);
+  const [activeStrategy, setActiveStrategy] = useState(null);
+  const [arranging, setArranging] = useState(false);
+  const [layoutNote, setLayoutNote] = useState('');
+  const [previousItems, setPreviousItems] = useState(null);
   const [pickerTab, setPickerTab] = useState('collection'); // 'collection' | 'photos'
   const [studioOpen, setStudioOpen] = useState(false);
   const [editingPhoto, setEditingPhoto] = useState(null); // a My photos artwork open in PhotoStudio
@@ -174,7 +194,18 @@ function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
   const planRef = useRef(null);
   const leavingAfterSave = useRef(false); // our own navigation after a save is not "leaving unsaved work"
 
-  const search = useCollectionSearch(query ? { q: query } : HIGHLIGHTS);
+  const activeMovement = useMemo(
+    () => MOVEMENTS.find((m) => m.id === movementId) ?? null,
+    [movementId]
+  );
+
+  const search = useCollectionSearch(
+    query
+      ? { q: query, departmentId: activeMovement?.departmentId || '', limit: 12 }
+      : activeMovement
+        ? { q: activeMovement.query, departmentId: activeMovement.departmentId, limit: 12 }
+        : { ...HIGHLIGHTS, limit: 12 }
+  );
   const myPhotos = useMyArtworks(user?.username);
 
   const payload = useMemo(() => toPayload(state), [state]);
@@ -226,6 +257,99 @@ function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
     setErrors((old) =>
       Object.fromEntries(Object.entries(old).filter(([key]) => !key.startsWith('wallText.')))
     );
+
+  const handleSearchChange = useCallback(
+    (nextQuery) => {
+      setQuery(nextQuery);
+      if (activeMovement && nextQuery !== activeMovement.query) {
+        setMovementId(null);
+      }
+    },
+    [activeMovement]
+  );
+
+  function handleSelectMovement(movement) {
+    setMovementId(movement.id);
+    setQuery(movement.query);
+    setPickerTab('collection');
+    // For a fresh empty exhibition, also apply the movement's natural room atmosphere right away
+    if (isNew && count === 0) {
+      setField('roomTheme', movement.roomTheme);
+    }
+  }
+
+  function handleClearMovement() {
+    setMovementId(null);
+    setQuery('');
+  }
+
+  async function handleAutoFillMovement() {
+    if (!activeMovement || search.items.length < 2 || arranging) return;
+    const picks = search.items.slice(0, 6);
+    const seedItems = {};
+    picks.forEach((artwork, index) => {
+      seedItems[index] = { artwork, wallText: '' };
+    });
+
+    const snapshot = state.items;
+    const strategy = activeMovement.recommendedStrategy || 'focal';
+    setArranging(true);
+    try {
+      const colorsByKey = strategy === 'color' ? await measureItemsColors(seedItems) : {};
+      const { items: arranged, summary } = suggestRoomLayout(seedItems, strategy, {
+        coverMetObjectId: picks[0]?.metObjectId ?? null,
+        colorsByKey,
+      });
+      setPreviousItems(snapshot);
+      setActiveStrategy(strategy);
+      setState((old) => ({
+        ...old,
+        roomTheme: activeMovement.roomTheme,
+        items: arranged,
+      }));
+      setSelectedSlot(null);
+      setLayoutNote(`${activeMovement.label}: ${summary}`);
+      clearWallTextErrors();
+    } finally {
+      setArranging(false);
+    }
+  }
+
+  async function handleAutoArrange(strategy) {
+    if (count < 2 || arranging) return;
+    const snapshot = state.items;
+    const selectedArtworkKey =
+      selectedSlot !== null && state.items[selectedSlot]
+        ? artworkKey(state.items[selectedSlot].artwork)
+        : null;
+
+    setArranging(true);
+    try {
+      const colorsByKey = strategy === 'color' ? await measureItemsColors(snapshot) : {};
+      const { items: arranged, summary } = suggestRoomLayout(snapshot, strategy, {
+        coverMetObjectId: state.coverMetObjectId,
+        colorsByKey,
+      });
+      setPreviousItems(snapshot);
+      setActiveStrategy(strategy);
+      setState((old) => ({ ...old, items: arranged }));
+      if (selectedArtworkKey) {
+        setSelectedSlot(slotOf(arranged, selectedArtworkKey));
+      }
+      setLayoutNote(summary);
+      clearWallTextErrors();
+    } finally {
+      setArranging(false);
+    }
+  }
+
+  function handleUndoArrange() {
+    if (!previousItems) return;
+    setState((old) => ({ ...old, items: previousItems }));
+    setPreviousItems(null);
+    setActiveStrategy(null);
+    setLayoutNote('Restored your previous wall arrangement.');
+  }
 
   function hang(artwork, slot) {
     setState((old) => ({ ...old, items: placeArtwork(old.items, artwork, slot) }));
@@ -361,6 +485,7 @@ function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
         return;
       }
       setStatus(result.status);
+      if (result.inviteToken !== undefined) setInviteToken(result.inviteToken);
       setSavedPayload(JSON.stringify(payload));
     } catch (err) {
       const apiError = getApiError(err);
@@ -480,7 +605,28 @@ function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
           errors={errors}
           onChange={setField}
         />
+        <ExhibitionAccessPanel
+          exhibitionId={exhibitionId}
+          visibility={state.visibility}
+          status={status}
+          title={state.title}
+          inviteToken={inviteToken}
+          invitedUsers={invitedUsers}
+          onInviteTokenChange={setInviteToken}
+          onInvitedUsersChange={setInvitedUsers}
+        />
       </section>
+
+      <MovementGuide
+        activeId={movementId}
+        roomTheme={state.roomTheme}
+        canAutoFill={search.items.length >= 2 && !search.loading}
+        autoFillLoading={search.loading || arranging}
+        onSelect={handleSelectMovement}
+        onApplyTheme={(theme) => setField('roomTheme', theme)}
+        onAutoFill={handleAutoFillMovement}
+        onClear={handleClearMovement}
+      />
 
       <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start">
         <section aria-labelledby="editor-picker">
@@ -488,7 +634,7 @@ function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
             Artworks
           </h2>
           <ArtworkPicker
-            search={{ ...search, query, onSearch: setQuery }}
+            search={{ ...search, query, onSearch: handleSearchChange }}
             photos={{
               items: myPhotos.items,
               max: myPhotos.max,
@@ -520,6 +666,16 @@ function Editor({ exhibitionId = null, initial, initialStatus = 'draft' }) {
             {count} of 12 places filled. Drag artworks onto the walls; drag one onto another to swap
             them.
           </p>
+          <AutoArrangeBar
+            count={count}
+            activeStrategy={activeStrategy}
+            recommendedStrategy={activeMovement?.recommendedStrategy ?? null}
+            busy={arranging}
+            note={layoutNote}
+            canUndo={Boolean(previousItems)}
+            onArrange={handleAutoArrange}
+            onUndo={handleUndoArrange}
+          />
           {errors.items && <p className="mb-3 text-sm text-red-700">{errors.items}</p>}
           <WallSlots
             items={state.items}
@@ -658,19 +814,23 @@ function ExistingExhibitionEditor({ id }) {
       exhibitionId={id}
       initial={fromExhibition(exhibition)}
       initialStatus={exhibition.status}
+      initialInviteToken={exhibition.inviteToken ?? null}
+      initialInvitedUsers={exhibition.invitedUsers ?? []}
     />
   );
 }
 
 export default function EditorPage() {
   const { id } = useParams();
+  const { user } = useAuth();
+  const defaultVisibility = user?.settings?.defaultExhibitionVisibility ?? 'public';
 
   return (
     <main className="mx-auto max-w-6xl px-4 pt-2 pb-32 lg:pb-12">
       {id ? (
         <ExistingExhibitionEditor key={id} id={id} />
       ) : (
-        <Editor key="new" initial={emptyEditor()} />
+        <Editor key="new" initial={{ ...emptyEditor(), visibility: defaultVisibility }} />
       )}
     </main>
   );

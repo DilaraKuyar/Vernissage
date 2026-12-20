@@ -4,6 +4,9 @@ import mongoose from 'mongoose';
 
 export const MAX_ITEMS = 12;
 export const MIN_ITEMS_TO_PUBLISH = 3;
+export const VISIBILITY_MODES = ['public', 'private', 'unlisted'];
+// Treats legacy documents created before the visibility field existed as public.
+export const PUBLIC_VISIBILITY_FILTER = { visibility: { $nin: ['private', 'unlisted'] } };
 
 const itemSchema = new mongoose.Schema(
   {
@@ -23,6 +26,9 @@ const exhibitionSchema = new mongoose.Schema(
     roomTheme: { type: String, enum: ['white', 'dark', 'warm'], default: 'white' },
     owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     status: { type: String, enum: ['draft', 'published'], default: 'draft', index: true },
+    visibility: { type: String, enum: VISIBILITY_MODES, default: 'public', index: true },
+    inviteToken: { type: String, default: null, select: false },
+    invitedUsers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     items: {
       type: [itemSchema],
       default: [],

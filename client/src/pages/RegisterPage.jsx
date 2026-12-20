@@ -65,57 +65,68 @@ export default function RegisterPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-md px-4 py-12 sm:py-16">
-      <h1 className="font-serif text-4xl text-ink">Create an account</h1>
-      <p className="mt-2 text-ink-soft">
-        Curate your own exhibitions from The Met's collection and share them.
-      </p>
+    <main className="mx-auto w-full max-w-md px-4 py-14 sm:py-20">
+      <div className="rounded-3xl border border-ink/12 bg-ivory/88 p-7 shadow-[0_20px_50px_-24px_rgba(31,26,22,0.18)] backdrop-blur-md sm:p-9">
+        <div className="flex items-center gap-3">
+          <p className="text-xs font-medium tracking-[0.24em] text-ink-soft uppercase">
+            Join Vernissage
+          </p>
+          <span
+            aria-hidden="true"
+            className="h-px w-14 bg-linear-to-r from-antique-gold/80 to-transparent"
+          />
+        </div>
+        <h1 className="mt-3 font-serif text-4xl font-normal text-ink">Create an account</h1>
+        <p className="mt-2 text-ink-soft">
+          Curate your own exhibitions from The Met&apos;s collection and share them.
+        </p>
 
-      <form onSubmit={handleSubmit} noValidate className="mt-8 space-y-5">
-        <Input
-          label="Username"
-          name="username"
-          autoComplete="username"
-          hint="3 to 30 characters. Other visitors see it on your exhibitions."
-          value={form.username}
-          onChange={updateField}
-          error={fieldErrors.username}
-        />
-        <Input
-          label="Email"
-          name="email"
-          type="email"
-          autoComplete="email"
-          value={form.email}
-          onChange={updateField}
-          error={fieldErrors.email}
-        />
-        <Input
-          label="Password"
-          name="password"
-          type="password"
-          autoComplete="new-password"
-          hint="At least 8 characters."
-          value={form.password}
-          onChange={updateField}
-          error={fieldErrors.password}
-        />
-        <ErrorMessage message={formError} />
-        <Button type="submit" size="lg" loading={submitting} className="w-full">
-          Sign up
-        </Button>
-      </form>
+        <form onSubmit={handleSubmit} noValidate className="mt-7 space-y-5">
+          <Input
+            label="Username"
+            name="username"
+            autoComplete="username"
+            hint="3 to 30 characters. Other visitors see it on your exhibitions."
+            value={form.username}
+            onChange={updateField}
+            error={fieldErrors.username}
+          />
+          <Input
+            label="Email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            value={form.email}
+            onChange={updateField}
+            error={fieldErrors.email}
+          />
+          <Input
+            label="Password"
+            name="password"
+            type="password"
+            autoComplete="new-password"
+            hint="At least 8 characters."
+            value={form.password}
+            onChange={updateField}
+            error={fieldErrors.password}
+          />
+          <ErrorMessage message={formError} />
+          <Button type="submit" size="lg" loading={submitting} className="w-full">
+            Sign up
+          </Button>
+        </form>
 
-      <p className="mt-8 text-center text-sm text-ink-soft">
-        Already have an account?{' '}
-        <Link
-          to="/login"
-          state={location.state}
-          className="font-medium text-ink underline decoration-brass underline-offset-4"
-        >
-          Log in
-        </Link>
-      </p>
+        <p className="mt-7 text-center text-sm text-ink-soft">
+          Already have an account?{' '}
+          <Link
+            to="/login"
+            state={location.state}
+            className="font-medium text-ink underline decoration-antique-gold underline-offset-4 hover:text-slate-blue"
+          >
+            Log in
+          </Link>
+        </p>
+      </div>
     </main>
   );
 }

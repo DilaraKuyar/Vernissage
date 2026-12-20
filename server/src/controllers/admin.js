@@ -82,6 +82,9 @@ export async function setFeatured(req, res) {
   if (req.body.featured && exhibition.status !== 'published') {
     throw new ApiError(400, 'VALIDATION_ERROR', 'Only published exhibitions can be featured');
   }
+  if (req.body.featured && (exhibition.visibility === 'private' || exhibition.visibility === 'unlisted')) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Only public exhibitions can be featured');
+  }
   exhibition.featured = req.body.featured;
   await exhibition.save();
   res.json({ _id: exhibition._id, featured: exhibition.featured });

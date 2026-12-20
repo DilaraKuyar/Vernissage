@@ -3,8 +3,23 @@
 import { useId } from 'react';
 import { apiAssetUrl } from '../../api/collection.js';
 import { THEMES } from '../../config/galleryThemes.js';
-import { LIMITS, ROOM_THEMES, placeLabel } from '../../utils/editorState.js';
+import { LIMITS, ROOM_THEMES, VISIBILITY_MODES, placeLabel } from '../../utils/editorState.js';
 import Input from '../ui/Input.jsx';
+
+const VISIBILITY_OPTIONS = {
+  public: {
+    label: 'Public',
+    detail: 'Visible in Explore and on your curator page.',
+  },
+  unlisted: {
+    label: 'Unlisted / Invite link',
+    detail: 'Hidden from Explore. Accessible only via your secret link.',
+  },
+  private: {
+    label: 'Private',
+    detail: 'Only you and people you explicitly invite can view it.',
+  },
+};
 
 function FieldError({ id, message }) {
   if (!message) return null;
@@ -22,6 +37,7 @@ export default function ExhibitionForm({ values, coverOptions, errors, onChange 
   const descriptionHintId = useId();
   const descriptionErrorId = useId();
   const themeErrorId = useId();
+  const visibilityErrorId = useId();
   const coverId = useId();
   const coverHintId = useId();
   const coverErrorId = useId();
@@ -148,6 +164,40 @@ export default function ExhibitionForm({ values, coverOptions, errors, onChange 
           </p>
           <FieldError id={coverErrorId} message={errors.coverMetObjectId} />
         </div>
+
+        <fieldset aria-describedby={errors.visibility ? visibilityErrorId : undefined}>
+          <legend className="mb-1.5 text-sm font-medium text-ink">Visibility</legend>
+          <div className="grid gap-2">
+            {VISIBILITY_MODES.map((mode) => {
+              const active = (values.visibility || 'public') === mode;
+              const opt = VISIBILITY_OPTIONS[mode];
+              return (
+                <label
+                  key={mode}
+                  className={`flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors has-focus-visible:outline-2 has-focus-visible:outline-brass ${
+                    active
+                      ? 'border-ink bg-sand/55 ring-1 ring-ink'
+                      : 'border-ink/20 bg-ivory/70 hover:border-ink/40'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="visibility"
+                    value={mode}
+                    checked={active}
+                    onChange={() => onChange('visibility', mode)}
+                    className="mt-1 accent-ink"
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-ink">{opt.label}</span>
+                    <span className="block text-xs text-ink-soft">{opt.detail}</span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+          <FieldError id={visibilityErrorId} message={errors.visibility} />
+        </fieldset>
       </div>
     </div>
   );
