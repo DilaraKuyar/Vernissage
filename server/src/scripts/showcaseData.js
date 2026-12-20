@@ -146,12 +146,12 @@ export const EXHIBITIONS = [
     roomTheme: 'dark',
     daysAgo: 21,
     popularity: 0.85,
-    items: [435844, 437986, 910391, 436839, 436838, 441971, 437970, 439933, 436603],
-    spares: [437422],
+    items: [437986, 436453, 436839, 436838, 441971, 437970, 439933, 437333, 437763],
+    spares: [],
     hot: [437986],
     wallTexts: {
-      435844:
-        'Caravaggio painted this early work for his patron Cardinal del Monte. The young man behind the lutenist is often read as a self-portrait.',
+      436453:
+        'Artemisia Gentileschi was one of the most admired painters of her century. Esther faints as she risks her life to plead with the king for her people.',
       437986:
         'One of the last paintings Caravaggio made, in 1610. Three hands do all the talking: the accusing finger, the pointing soldier, and Peter pointing at himself.',
       436839:
@@ -166,7 +166,7 @@ export const EXHIBITIONS = [
       ],
       [
         'tempera_and_gold',
-        'I came for the Caravaggios and stayed for the Fortune-Teller. I had never noticed the second thief on the right.',
+        'I came for the Caravaggio and stayed for the Fortune-Teller. I had never noticed the second thief on the right.',
       ],
       [
         'stormlight_wanderer',
@@ -176,27 +176,32 @@ export const EXHIBITIONS = [
         'chiaroscuro_hours',
         'Thank you! Hanging it in the dark room felt like cheating, but it works.',
       ],
-      ['marble_and_tempera', 'Cecco del Caravaggio deserves more attention. Glad to see him here.'],
+      [
+        'marble_and_tempera',
+        'Artemisia Gentileschi deserves more attention. Glad to see her here.',
+      ],
       ['demo_curator', 'This is the show I send to friends who think old paintings are boring.'],
     ],
   },
   {
     key: 'baroque_rubens',
     owner: 'chiaroscuro_hours',
-    title: 'Flesh and Faith: Rubens and His Circle',
+    title: 'Hunts, Saints and Sitters: Rubens and His Circle',
     description:
       'Antwerp in the 1600s produced the most energetic painting in Europe. Rubens ran a huge studio, Van Dyck trained in it and left to paint kings, and Jordaens kept the earthy side of Flemish painting alive. Altarpieces, hunting scenes and family portraits, all painted with the same appetite.',
     roomTheme: 'warm',
     daysAgo: 12,
     popularity: 0.45,
-    items: [437532, 437535, 437529, 437536, 437531, 436253, 436263, 436257, 436798],
-    spares: [437524, 436264],
+    items: [437532, 436258, 437529, 437536, 437531, 436253, 436263, 436252, 436798],
+    spares: [436264],
     hot: [],
     wallTexts: {
       437532:
         'Rubens painted himself with his second wife, Helena Fourment, and their son Frans in the garden of their Antwerp house.',
-      436257:
-        'Van Dyck painted Saint Rosalie in Palermo in 1624, while the plague was spreading through the city. The saint was believed to protect it.',
+      436252:
+        'The greyhound pressing against the duke was a symbol of loyalty. In London Van Dyck painted the court of Charles I with exactly this easy elegance.',
+      436258:
+        "Van Dyck painted himself at about twenty, already the star assistant in Rubens's studio.",
       436263:
         'A quick oil sketch on a small panel. Sketches like this let Van Dyck test a pose before committing to a large canvas.',
     },
@@ -217,7 +222,7 @@ export const EXHIBITIONS = [
     roomTheme: 'dark',
     daysAgo: 2,
     items: [437869, 437873, 437175, 437174, 437971, 437455],
-    spares: [437172],
+    spares: [],
     wallTexts: {
       437869:
         "Juan de Pareja worked in Velazquez's studio, was freed by him in 1650 and became a painter himself. Velazquez painted him in Rome that year.",
@@ -276,7 +281,7 @@ export const EXHIBITIONS = [
     roomTheme: 'white',
     daysAgo: 9,
     popularity: 0.55,
-    items: [435868, 435876, 435874, 437658, 437659, 437655, 438821, 436451, 438001, 437838],
+    items: [435868, 435876, 435874, 437658, 437659, 437655, 436449, 436451, 438001, 437838],
     spares: [437656, 436448],
     hot: [],
     wallTexts: {
@@ -284,15 +289,15 @@ export const EXHIBITIONS = [
         'Cezanne painted card players several times in the early 1890s, using local farmhands from around Aix as models.',
       437658:
         "A study for A Sunday on La Grande Jatte, the painting that introduced Seurat's dot technique to Paris in 1886.",
-      438821:
-        'Gauguin set the Annunciation in Tahiti. Look for the angel with yellow wings, half hidden among the flowers on the left.',
+      436449:
+        'Gauguin worked on The Siesta for years. Women rest on a shaded veranda while one of them irons, and nobody looks at us.',
     },
     comments: [
       [
         'plein_air_mornings',
         "Seurat's View of the Seine next to the Cezanne house is a great pairing.",
       ],
-      ['wave_and_brushstroke', 'Ia Orana Maria is one of my favorite paintings anywhere.'],
+      ['wave_and_brushstroke', 'The Siesta is one of my favorite paintings anywhere.'],
       ['line_and_nerve', 'You can see the road to modern art starting right here.'],
     ],
   },
@@ -308,7 +313,7 @@ export const EXHIBITIONS = [
     daysAgo: 19,
     popularity: 0.7,
     items: [435749, 435626, 436965, 437302, 437307, 437686, 437683, 901617, 438014],
-    spares: [437306],
+    spares: [],
     hot: [436965],
     wallTexts: {
       436965:
@@ -402,7 +407,7 @@ export const EXHIBITIONS = [
     roomTheme: 'warm',
     daysAgo: 13,
     popularity: 0.5,
-    items: [56791, 55358, 45085, 54864, 53656, 51137, 37270, 37371, 37368, 37366, 37015, 55118],
+    items: [56791, 55358, 45085, 54864, 53656, 51093, 37270, 37371, 37368, 37366, 37015, 55118],
     spares: [55810],
     hot: [37371],
     wallTexts: {
@@ -441,7 +446,7 @@ export const EXHIBITIONS = [
     daysAgo: 20,
     popularity: 0.75,
     items: [
-      438754, 436504, 437007, 435576, 436895, 436896, 435728, 436051, 436053, 436966, 436490,
+      438754, 436504, 437611, 435576, 436895, 436896, 435728, 436051, 438691, 436966, 436490,
       435640,
     ],
     spares: [436055],
@@ -451,14 +456,18 @@ export const EXHIBITIONS = [
         'Painted around 1300. The bottom of the original frame still has burn marks from the candles lit in front of it.',
       436504:
         "Giotto's figures have weight. They stand on the ground instead of floating on the gold.",
+      437611:
+        'Originally the top of a larger panel. The lower part, with the Magi arriving at the stable, is now in Siena.',
       436896: 'Often called the earliest surviving double portrait in Italian painting.',
+      438691:
+        'Crivelli paints Saint George in armor so detailed and so hard-edged that it looks embossed.',
       436966: 'An early work by Mantegna, painted shortly after 1450 when he was in his twenties.',
     },
     comments: [
       ['marble_and_tempera', 'Seeing Duccio and Giotto next to each other is a lesson in itself.'],
       ['chiaroscuro_hours', 'The candle burns on the Duccio frame! I need to see that in person.'],
       ['tempera_and_gold', 'It is a small panel, and you notice the burns right away.'],
-      ['red_figure_rooms', 'The Crivelli Pieta is so sharp it almost hurts.'],
+      ['red_figure_rooms', 'The Crivelli Saint George is so sharp it almost hurts.'],
     ],
   },
   {
@@ -466,14 +475,16 @@ export const EXHIBITIONS = [
     owner: 'tempera_and_gold',
     title: 'North of the Alps: Early Netherlandish Painting',
     description:
-      'While Florence was rediscovering antiquity, painters in Bruges and Ghent were perfecting oil paint. Jan van Eyck, Petrus Christus, Rogier van der Weyden and Memling painted faces and fabrics with a precision nobody had seen before. Ending with Bruegel, a century later, looking out over a field at harvest time.',
+      'While Florence was rediscovering antiquity, painters in Bruges and Brussels were perfecting oil paint. Petrus Christus, Rogier van der Weyden, Hans Memling and Gerard David painted faces and fabrics with a precision nobody had seen before. Ending with Bruegel, a century later, looking out over a field at harvest time.',
     roomTheme: 'white',
     daysAgo: 8,
     popularity: 0.5,
-    items: [436282, 435896, 435897, 437056, 437054, 437487, 436104, 436103, 439327, 435809],
+    items: [437490, 435896, 435897, 437056, 437054, 437487, 436104, 437059, 439327, 435809],
     spares: [],
     hot: [435809],
     wallTexts: {
+      437490:
+        'Memling sets the Annunciation in a Flemish bedroom of his own day. Gabriel arrives in a brocade cope, dressed like a priest for a feast day.',
       435896:
         'Look at the bottom of the painted frame: a fly has landed on it. It is painted, of course.',
       437056:
@@ -483,7 +494,7 @@ export const EXHIBITIONS = [
     comments: [
       ['tulip_ledger', 'The Harvesters is my favorite painting in the whole museum.'],
       ['marble_and_tempera', 'That fly on the Christus portrait gets me every time.'],
-      ['chiaroscuro_hours', 'The Last Judgment panel is terrifying, in a good way.'],
+      ['chiaroscuro_hours', 'The Memling Annunciation is breathtaking, in a quiet way.'],
     ],
   },
 
@@ -600,17 +611,19 @@ export const EXHIBITIONS = [
     roomTheme: 'warm',
     daysAgo: 7,
     popularity: 0.4,
-    items: [436180, 439631, 436179, 436454, 854370, 438113, 438107, 437974, 438033],
-    spares: [747559],
+    items: [436176, 436178, 436179, 436454, 854370, 438113, 438107, 437974, 438033],
+    spares: [436177],
     hot: [],
     wallTexts: {
-      436180:
-        "Inspired by Chateaubriand's novel Atala: a young couple of the Natchez people mourn their newborn child.",
+      436176:
+        'Christ sleeps through the storm while his disciples fight the waves. Delacroix painted this subject several times in the 1850s.',
+      436178:
+        'Delacroix returned to Hamlet again and again. Here the prince confronts his mother, Queen Gertrude.',
       438033:
         'Gericault died in 1824 at thirty-two. His friend Horace Vernet painted this portrait of him.',
     },
     comments: [
-      ['chiaroscuro_hours', 'The Natchez is heartbreaking.'],
+      ['chiaroscuro_hours', 'Christ Asleep during the Tempest is breathtaking.'],
       ['salt_and_varnish', 'The Chasseriau Desdemona is gorgeous.'],
     ],
   },
@@ -681,22 +694,24 @@ export const EXHIBITIONS = [
     owner: 'red_figure_rooms',
     title: 'Myths in Clay: Painted Vases of Athens',
     description:
-      'Athenian potters and painters turned wine jars, oil flasks and drinking cups into storyboards. This room moves from a Geometric grave marker to black-figure, where the figures are painted in black and details scratched in, and on to red-figure, where everything flips. Several of these painters signed their work.',
+      'Athenian potters and painters turned wine jars, oil flasks and drinking cups into storyboards. This room moves from a Geometric grave marker to black-figure, where the figures are painted in black and details scratched in, and on to red-figure, where everything flips. It ends with white oil flasks made for graves. Several of these potters and painters signed their work.',
     roomTheme: 'white',
     daysAgo: 15,
     popularity: 0.6,
-    items: [248904, 250551, 248902, 253349, 253348, 255154, 248908, 254175, 254896, 247964, 253351],
-    spares: [247265, 247958],
-    hot: [254175],
+    items: [248904, 250551, 256924, 254843, 253348, 247958, 248908, 246569, 254896, 248089, 247922],
+    spares: [248088],
+    hot: [246569],
     wallTexts: {
       248904:
         'A huge krater used as a grave marker in the 8th century BCE. It shows a funeral procession and a parade of chariots.',
-      248902:
-        'Prize amphorae like this were filled with olive oil and given to winners at the Panathenaic Games in Athens.',
-      255154:
-        'The workshop of the potter Andokides is linked to the invention of red-figure painting, around 530 BCE.',
-      254175:
+      256924:
+        'Signed by the potter Andokides, whose workshop is linked to the invention of red-figure painting a few years later, around 530 BCE.',
+      254843:
+        'A wedding procession by the Amasis Painter: the bride and groom ride in a cart, with family and musicians walking alongside.',
+      246569:
         'When someone raised this cup to drink, the painted eyes became a mask over their face.',
+      248089:
+        'White-ground oil flasks like this were made for graves. The fragile white surface let painters draw with a fine, almost sketchy line.',
     },
     comments: [
       ['marble_and_tempera', 'The eye-cup wall text is brilliant. I always wondered.'],
@@ -709,20 +724,22 @@ export const EXHIBITIONS = [
     owner: 'red_figure_rooms',
     title: 'Stone Remembers: Greek Grave Markers',
     description:
-      'Young men standing straight, women saying goodbye to their servants, a lion guarding a tomb. Greek sculptors carved some of their most moving work for cemeteries. From the stiff early kouroi of Attica to the quiet farewells of the 4th century BCE.',
+      'Women saying goodbye to their servants, a family gathered around the dead, a little girl with her doves, a lion guarding a tomb. Greek sculptors and painters made some of their most moving work for cemeteries. From a painted clay mourning plaque of the 6th century BCE to the quiet marble farewells of the 4th.',
     roomTheme: 'white',
     daysAgo: 5,
     popularity: 0.35,
-    items: [253370, 251042, 256974, 253566, 248499, 253505, 254597, 248644, 248140, 257603],
+    items: [253505, 254780, 248483, 252890, 248499, 254597, 254801, 248644, 248140, 257603],
     spares: [],
     hot: [],
     wallTexts: {
-      253370:
-        'One of the earliest marble statues of a human figure carved in Attica, around 590-580 BCE. It once stood over a grave.',
+      252890:
+        'A little girl says goodbye to her pet doves. One of the most tender grave reliefs to survive from the 5th century BCE.',
+      254801:
+        'Clay plaques like this lined the walls of family tombs near Athens. Women mourn around the dead laid out on a bier, while horsemen ride below.',
       253505:
         'A young woman and her servant. Farewell scenes like this are among the most common, and most touching, Greek grave reliefs.',
     },
-    comments: [['nile_reed_notes', 'The kouros is so much bigger than I expected.']],
+    comments: [['nile_reed_notes', 'The lion is so much bigger than I expected.']],
   },
 
   // ---------- whiplash_line (Art Nouveau) ----------
@@ -759,7 +776,7 @@ export const EXHIBITIONS = [
     description: 'Beardsley and Toulouse-Lautrec in print. Need two or three more posters.',
     roomTheme: 'white',
     daysAgo: 1,
-    items: [637486, 753519, 753518, 334094],
+    items: [637486, 753519, 333993, 334094],
     spares: [],
     wallTexts: {},
   },
@@ -802,7 +819,7 @@ export const EXHIBITIONS = [
     daysAgo: 12,
     popularity: 0.45,
     items: [10532, 10528, 16584, 19056, 10828, 10825, 10471, 10470, 13209, 13225, 12462],
-    spares: [10534],
+    spares: [],
     hot: [],
     wallTexts: {
       10532:
@@ -825,7 +842,7 @@ export const EXHIBITIONS = [
     description: 'Travel watercolors. Still choosing between the Bermuda and the Maine sheets.',
     roomTheme: 'white',
     daysAgo: 2,
-    items: [11129, 12388, 11144, 12139, 12107, 12304, 12440],
+    items: [11129, 12388, 11144, 12139, 12107, 12304, 12098],
     spares: [],
     wallTexts: {},
   },
@@ -840,7 +857,7 @@ export const EXHIBITIONS = [
     roomTheme: 'white',
     daysAgo: 15,
     popularity: 0.75,
-    items: [55433, 37282, 56689, 56216, 36623, 436527, 436530, 436142, 334197, 333995],
+    items: [55433, 37282, 56689, 56216, 55862, 436527, 436530, 436142, 334197, 333995],
     spares: [54303],
     hot: [55433],
     wallTexts: {
@@ -888,28 +905,30 @@ export const EXHIBITIONS = [
 
   // ---------- marble_and_tempera (Renaissance + Ancient Greece) ----------
   {
-    key: 'venus_twice',
+    key: 'faces_twice',
     owner: 'marble_and_tempera',
-    title: 'Venus, Twice: Antiquity and the Renaissance',
+    title: 'Faces, Twice: Antiquity and the Renaissance',
     description:
-      'Renaissance painters learned the bodies of their gods from ancient marble. This room hangs Greek and Roman statues of Aphrodite, Eros, Herakles and the Three Graces next to the Venuses of Titian, Veronese and Lotto, so you can watch the ideas travel across fifteen hundred years.',
+      'Renaissance painters learned from ancient marble and bronze how to make a face look alive: the turn of a head, a frown, a steady stare. This room hangs Roman emperors and Greek goddesses next to portraits by Titian, Bronzino, Lotto and Moroni, so you can watch the ideas travel across fifteen hundred years.',
     roomTheme: 'warm',
     daysAgo: 13,
     popularity: 0.6,
-    items: [256403, 251115, 254502, 254608, 248268, 251476, 437827, 437826, 437891, 436918],
-    spares: [437283],
-    hot: [254502],
+    items: [247993, 437823, 253592, 435802, 248892, 436917, 252884, 437163, 248268, 251476],
+    spares: [437825],
+    hot: [253592],
     wallTexts: {
-      256403:
-        'A Roman marble of the Three Graces. The pose was copied again and again by Renaissance artists.',
-      437826: "Titian's workshop repeated this composition many times for different collectors.",
-      436918:
-        "Probably made for a wedding. Cupid's cheeky stream through the wreath was a bawdy wish for fertility.",
-      254502: 'Love, asleep and off duty. A Hellenistic bronze of a chubby, very tired Eros.',
+      247993:
+        'Augustus never aged in his portraits. He ruled for some forty years, but his official face stayed young and calm to the end.',
+      253592:
+        'Caracalla chose to be shown scowling, his head turned sharply to one side. The menacing look became his trademark.',
+      436917:
+        'Fifty-five years old, says the inscription, and not interested in flattery. Brother Gregorio beats his chest in penance and stares at us as if we were the ones who should repent.',
+      437163:
+        'Moroni was famous for painting people exactly as they were. This devout widow gets no flattery at all, and the portrait is all the more alive for it.',
     },
     comments: [
       ['tempera_and_gold', 'The Lotto wall text made me laugh out loud.'],
-      ['red_figure_rooms', 'Sleeping Eros is the best baby in art history.'],
+      ['red_figure_rooms', "Caracalla's scowl is the best frown in art history."],
       ['chiaroscuro_hours', 'Lovely idea for a show.'],
     ],
   },
@@ -920,17 +939,20 @@ export const EXHIBITIONS = [
     owner: 'line_and_nerve',
     title: 'Vienna 1900: The Line Turns Nervous',
     description:
-      'Klimt drew the body with a slow, elegant line. A few years later his young admirer Egon Schiele made it twist, sharpen and stare back. Drawings, watercolors and prints from a city that was redesigning everything at once.',
+      'Klimt painted and drew people with a slow, elegant line. A few years later his young admirer Egon Schiele made that line twist, sharpen and stare back. Paintings, drawings and prints from a city that was redesigning everything at once.',
     roomTheme: 'white',
     daysAgo: 11,
     popularity: 0.55,
-    items: [334895, 334896, 334898, 483438, 483434, 483426, 363667, 360182, 649914],
-    spares: [483425],
-    hot: [483438],
+    items: [436819, 436820, 483426, 363671, 483434, 363669, 363667, 483445, 649914],
+    spares: [483444],
+    hot: [363671],
     wallTexts: {
-      334895: 'Klimt drew constantly from models. Thousands of his drawings survive.',
-      483438:
-        'Schiele drew himself again and again. At twenty-one he already had his angular, nervous line.',
+      436819:
+        'Mada Primavesi was about nine when Klimt painted her, standing feet apart in front of a carpet of flowers. Her family were major patrons of the Wiener Werkstatte.',
+      436820:
+        "Serena Pulitzer Lederer and her husband became some of Klimt's most important collectors. In 1899 he painted her in white on white.",
+      363671:
+        'Schiele drew himself again and again. In this drypoint of 1914, one of his very few prints, the line is angular and nervous.',
       649914:
         'Moriz Jung designed postcards for the Wiener Werkstatte. He was killed in the First World War in 1915.',
     },
@@ -948,7 +970,7 @@ export const EXHIBITIONS = [
     roomTheme: 'dark',
     daysAgo: 3,
     popularity: 0.3,
-    items: [488903, 488927, 486837, 485555, 485518, 484937, 363666],
+    items: [488903, 488927, 486837, 485555, 485518, 484937, 489102],
     spares: [],
     hot: [],
     wallTexts: {

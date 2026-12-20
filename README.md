@@ -54,7 +54,7 @@ vernissage/
         ├── server.js             # DB connection and startup
         ├── config/               # env.js, db.js
         ├── controllers/  middleware/  models/  routes/  validators/
-        ├── scripts/              # seedDemo.js, seedShowcase.js
+        ├── scripts/              # seedDemo.js, seedShowcase.js, updateShowcaseArtworks.js
         ├── services/             # metService.js, cache.js
         ├── tests/                # Vitest + Supertest tests
         └── utils/
@@ -125,6 +125,13 @@ For a fuller showcase (15 fictional curators, about 30 exhibitions, follows, lik
 cd server
 node src/scripts/seedShowcase.js --target=test                              # MONGODB_URI_TEST
 node src/scripts/seedShowcase.js --target=production --confirm-production   # MONGODB_URI
+```
+
+When artworks in `showcaseData.js` change after the showcase is live, `updateShowcaseArtworks.js` updates only the affected exhibitions in place instead of seeding again: it swaps the artworks, deletes reactions on artworks that are no longer hung, recomputes `likesCount` and leaves users, follows, likes and other comments as they are. It also writes a backup first, and `--dry-run` shows the plan:
+
+```bash
+node src/scripts/updateShowcaseArtworks.js --target=test --dry-run
+node src/scripts/updateShowcaseArtworks.js --target=production --confirm-production
 ```
 
 ## Environment variables
