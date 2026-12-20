@@ -12,7 +12,12 @@
 //   - reactions on artworks that are no longer hung are deleted (they belong to nothing visible any more);
 //   - likesCount is recomputed from the likes;
 //   - comments listed in COMMENT_REWRITES that named a removed artwork get their new wording, and so does the
-//     excerpt in the notification about them. Author, date and everything else stay.
+//     excerpt in the notification about them. Author, date and everything else stay;
+//   - artworks that came in (in this run, or listed in SWAPPED_IN from an earlier run) and have no reactions
+//     yet get reactions the way seedShowcase.js makes them: people who liked or commented on the show, some
+//     other members and guest visitors react; "hot" artworks in showcaseData.js draw far more. Every such
+//     artwork gets at least one. The random choices are fixed per exhibition, so --dry-run shows the same
+//     numbers as the real run.
 // Users, follows, likes, the other comments, the other reactions and notifications are not touched.
 // Before changing anything it backs up the whole database to server/backups/ (see showcaseShared.js).
 // Running it again changes nothing once the database matches showcaseData.js.
@@ -24,12 +29,14 @@ import { Exhibition } from '../models/Exhibition.js';
 import { Follow } from '../models/Follow.js';
 import { Like } from '../models/Like.js';
 import { Notification } from '../models/Notification.js';
-import { Reaction } from '../models/Reaction.js';
+import { Reaction, REACTION_TYPES } from '../models/Reaction.js';
 import { User } from '../models/User.js';
 import { CURATOR, EXHIBITIONS, USERS } from './showcaseData.js';
 import {
   backupDatabase,
   connectToTarget,
+  createRandom,
+  HOUR,
   log,
   logBackup,
   resolveArtworks,
@@ -91,6 +98,14 @@ const COMMENT_REWRITES = [
     from: 'Sleeping Eros is the best baby in art history.',
     to: "Caracalla's scowl is the best frown in art history.",
   },
+];
+
+// Artworks swapped in on 2026-12-20 (nudity review), before this script added reactions itself
+const SWAPPED_IN = [
+  436453, 437333, 437763, 436258, 436252, 436449, 51093, 437611, 438691, 437490, 437059, 436176,
+  436178, 256924, 254843, 247958, 246569, 248089, 247922, 254780, 248483, 252890, 254801, 333993,
+  12098, 55862, 247993, 437823, 253592, 435802, 248892, 436917, 252884, 437163, 436819, 436820,
+  363671, 363669, 483445, 489102,
 ];
 
 function parseArgs(argv) {
@@ -215,10 +230,88 @@ async function buildPlan() {
       rewrites.push({ ...r, comment: c, exhibitionId: target.doc._id, authorId: author._id });
   }
 
-  return { found, notFound, changes, rewrites };
+  const fills = await planReactions(found, changes, owners);
+  return { found, notFound, changes, rewrites, fills };
 }
 
-async function printPlan({ found, notFound, changes, rewrites }) {
+// Reactions for artworks that came in and have none yet, made like seedShowcase.js makes them.
+// Only published exhibitions; nothing is written here.
+async function planReactions(found, changes, owners) {
+  const community = [...owners.values()];
+  const latest = Date.now() - 20 * 60 * 1000;
+  const fills = [];
+  for (const { ex, doc, owner } of found) {
+    if (doc.status !== 'published' || !doc.publishedAt) continue;
+    const change = changes.find((c) => c.doc._id.equals(doc._id));
+    const hung = change ? change.ids : doc.items.map((i) => i.metObjectId);
+    const incoming = new Set([...SWAPPED_IN, ...(change ? change.added : [])]);
+    const targets = [];
+    for (const id of hung.filter((i) => incoming.has(i))) {
+      const existing = await Reaction.countDocuments({ exhibition: doc._id, itemKey: `met:${id}` });
+      if (existing === 0) targets.push(id);
+    }
+    if (targets.length === 0) continue;
+
+    // Fixed per exhibition, so a dry run and the real run agree
+    const random = createRandom(parseInt(doc._id.toString().slice(-8), 16) ^ 20261220);
+    const chance = (p) => random() < p;
+    const between = (min, max) => min + random() * (max - min);
+    const pick = (list) => list[Math.floor(random() * list.length)];
+
+    // Voters: members who liked or commented always, other members sometimes, plus guest visitors
+    const engaged = new Set([
+      ...(await Like.find({ exhibition: doc._id }, 'user').lean()).map((l) => l.user.toString()),
+      ...(await Comment.find({ exhibition: doc._id }, 'author').lean()).map((c) =>
+        c.author.toString()
+      ),
+    ]);
+    const voters = [];
+    for (const person of community) {
+      if (person._id.equals(owner._id)) continue;
+      if (engaged.has(person._id.toString()) || chance(0.2)) voters.push(`u:${person._id}`);
+    }
+    const guests = (
+      await Reaction.distinct('voterKey', { exhibition: doc._id, voterKey: /^v:/ })
+    ).sort();
+    const wanted = Math.round(ex.popularity * 26 + between(2, 8));
+    while (guests.length < wanted) {
+      let id = 'v:';
+      for (let i = 0; i < 20; i += 1)
+        id += 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(random() * 36)];
+      guests.push(id);
+    }
+    voters.push(...guests);
+
+    const start = new Date(doc.publishedAt).getTime() + HOUR;
+    const hot = new Set(ex.hot || []);
+    const reactions = [];
+    for (const id of targets) {
+      const lean = pick(REACTION_TYPES);
+      const isHot = hot.has(id);
+      const mine = [];
+      for (const voterKey of voters) {
+        if (!chance(isHot ? 0.72 : 0.09 + 0.08 * ex.popularity)) continue;
+        mine.push({ voterKey, type: chance(isHot ? 0.7 : 0.5) ? lean : pick(REACTION_TYPES) });
+      }
+      if (mine.length === 0) mine.push({ voterKey: pick(voters), type: lean }); // never left empty
+      for (const r of mine) {
+        const createdAt = new Date(Math.min(Math.max(between(start, latest), start), latest));
+        reactions.push({
+          exhibition: doc._id,
+          itemKey: `met:${id}`,
+          voterKey: r.voterKey,
+          type: r.type,
+          createdAt,
+          updatedAt: createdAt,
+        });
+      }
+    }
+    fills.push({ ex, doc, targets, reactions });
+  }
+  return fills;
+}
+
+async function printPlan({ found, notFound, changes, rewrites, fills }) {
   log(`\nShowcase exhibitions found: ${found.length} of ${EXHIBITIONS.length}`);
   for (const ex of notFound) log(`  not found (left alone): "${ex.title}" by ${ex.owner}`);
   log(`Exhibitions to update: ${changes.length}`);
@@ -237,10 +330,30 @@ async function printPlan({ found, notFound, changes, rewrites }) {
   }
   if (rewrites.length) log('\nComments to reword:');
   for (const r of rewrites) log(`  ${r.author} on ${r.exhibition}: "${r.from}" -> "${r.to}"`);
+
+  if (fills.length) {
+    const total = fills.reduce((n, f) => n + f.reactions.length, 0);
+    log(`\nReactions to add on incoming artworks: ${total}`);
+    const fillName = await titlesOf(fills.flatMap((f) => f.targets));
+    for (const f of fills) {
+      log(`  "${f.ex.title}"`);
+      for (const id of f.targets) {
+        const n = f.reactions.filter((r) => r.itemKey === `met:${id}`).length;
+        const hot = (f.ex.hot || []).includes(id) ? '  (hot)' : '';
+        log(`    ${String(n).padStart(3)}  ${fillName(id)}${hot}`);
+      }
+    }
+  }
 }
 
-async function apply({ changes, rewrites }) {
-  const result = { exhibitions: 0, reactionsDeleted: 0, comments: 0, notifications: 0 };
+async function apply({ changes, rewrites, fills }) {
+  const result = {
+    exhibitions: 0,
+    reactionsDeleted: 0,
+    reactionsAdded: 0,
+    comments: 0,
+    notifications: 0,
+  };
   for (const c of changes) {
     const { deletedCount } = await Reaction.deleteMany({
       exhibition: c.doc._id,
@@ -290,6 +403,12 @@ async function apply({ changes, rewrites }) {
     );
     result.notifications += modifiedCount;
   }
+
+  for (const f of fills) {
+    // timestamps: false keeps the planned createdAt / updatedAt
+    const docs = await Reaction.insertMany(f.reactions, { timestamps: false });
+    result.reactionsAdded += docs.length;
+  }
   return result;
 }
 
@@ -315,14 +434,21 @@ async function verify(plan, before, result) {
     if (likes !== ex.likesCount)
       problems.push(`${ex.title}: likesCount ${ex.likesCount}, likes ${likes}`);
   }
+  for (const f of plan.fills) {
+    for (const id of f.targets) {
+      const n = await Reaction.countDocuments({ exhibition: f.doc._id, itemKey: `met:${id}` });
+      if (n === 0) problems.push(`${f.ex.title}: artwork ${id} still has no reactions`);
+    }
+  }
   const after = await countAll();
   for (const name of ['users', 'exhibitions', 'follows', 'likes', 'comments', 'notifications']) {
     if (after[name] !== before[name])
       problems.push(`${name}: ${before[name]} before, ${after[name]} after`);
   }
-  if (after.reactions !== before.reactions - result.reactionsDeleted)
+  if (after.reactions !== before.reactions - result.reactionsDeleted + result.reactionsAdded)
     problems.push(
-      `reactions: ${before.reactions} before, ${after.reactions} after, ${result.reactionsDeleted} deleted`
+      `reactions: ${before.reactions} before, ${after.reactions} after, ` +
+        `${result.reactionsDeleted} deleted, ${result.reactionsAdded} added`
     );
   return { problems, after };
 }
@@ -348,7 +474,7 @@ async function main() {
   const db = await connectToTarget(args.target);
   const plan = await buildPlan();
   await printPlan(plan);
-  if (plan.changes.length === 0 && plan.rewrites.length === 0) {
+  if (plan.changes.length === 0 && plan.rewrites.length === 0 && plan.fills.length === 0) {
     log('\nNothing to change: the database already matches showcaseData.js.');
     return;
   }
@@ -368,13 +494,15 @@ async function main() {
   const result = await apply(plan);
   log(
     `  ${result.exhibitions} exhibitions updated, ${result.reactionsDeleted} reactions deleted, ` +
+      `${result.reactionsAdded} reactions added, ` +
       `${result.comments} comments and ${result.notifications} notifications reworded`
   );
 
   const { problems, after } = await verify(plan, before, result);
   if (problems.length > 0) throw new Error(`Check failed:\n  ${problems.join('\n  ')}`);
   log(
-    '  checked: artworks and covers match, no reactions on removed artworks, likesCount matches likes'
+    '  checked: artworks and covers match, no reactions on removed artworks, every incoming artwork ' +
+      'has reactions, likesCount matches likes'
   );
   log('\nCounts (before -> after)');
   for (const [name, value] of Object.entries(after))
