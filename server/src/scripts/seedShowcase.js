@@ -454,8 +454,9 @@ function buildCommunity(plan, passwordHashes, now) {
     for (const following of community) {
       if (follower === following) continue;
       const sim = tasteSimilarity(follower.tastes, following.tastes);
-      const p = 0.06 + 0.62 * sim + 0.18 * popularityOf.get(following.key);
-      if (!chance(Math.min(p, 0.92))) continue;
+      // About 7 follows per person on average; similar tastes are still much more likely (~0.77 vs ~0.33)
+      const p = 0.17 + 0.74 * sim + 0.22 * popularityOf.get(following.key);
+      if (!chance(Math.min(p, 0.95))) continue;
       const start =
         Math.max(follower.doc.createdAt.getTime(), following.doc.createdAt.getTime()) + HOUR;
       follows.push({
