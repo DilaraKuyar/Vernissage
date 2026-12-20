@@ -1,0 +1,146 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import EditorialFlipbook, { buildSpreads } from '../components/editorial/EditorialFlipbook.jsx';
+import {
+  exportPublicationPdf,
+  hexToCmykChannels,
+  toWinAnsiSafe,
+} from '../utils/editorialPdf.js';
+import {
+  EDITORIAL_TEMPLATES,
+  autoComposePages,
+} from '../utils/editorialTemplates.js';
+
+const artworks = [
+  {
+    itemKey: 'met:1',
+    title: 'Sunflowers',
+    artist: 'Vincent van Gogh',
+    date: '1888',
+    medium: 'Oil on canvas',
+    department: 'European Paintings',
+    wallText: 'Radiant cadmium yellows.',
+    imageUrl: '',
+    imageUrlLarge: '',
+  },
+  {
+    itemKey: 'met:2',
+    title: 'The Great Wave',
+    artist: 'Hokusai',
+    date: '1831',
+    medium: 'Polychrome woodblock print',
+    department: 'Asian Art',
+    wallText: '',
+    imageUrl: '',
+    imageUrlLarge: '',
+  },
+  {
+    itemKey: 'met:3',
+    title: 'Nocturne in Blue',
+    artist: 'Whistler',
+    date: '1875',
+    medium: 'Oil on canvas',
+    department: 'American Wing',
+    wallText: '',
+    imageUrl: '',
+    imageUrlLarge: '',
+  },
+];
+
+describe('Editorial templates & autoComposePages', () => {
+  it('composes cover, contents, foreword, plates, voices, and colophon for all 4 templates', () => {
+    for (const templateId of Object.keys(EDITORIAL_TEMPLATES)) {
+      const pages = autoComposePages({
+        title: 'Autumn Salon',
+        subtitle: 'A Curated Monograph',
+        issueNumber: 'Issue No. 01',
+        publicationDate: 'December 2026',
+        editorName: 'dilara',
+        editorNote: 'Notes on light and form.',
+        template: templateId,
+        artworks,
+        comments: [{ author: { username: 'miray' }, text: 'Wonderful atmosphere.' }],
+      });
+
+      expect(pages[0].type).toBe('cover');
+      expect(pages.some((p) => p.type === 'toc')).toBe(true);
+      expect(pages.some((p) => p.type === 'foreword')).toBe(true);
+      expect(pages.some((p) => p.type === 'voices')).toBe(true);
+      expect(pages[pages.length - 1].type).toBe('colophon');
+    }
+  });
+});
+
+describe('EditorialFlipbook', () => {
+  it('groups pages into double spreads and renders interactive page navigation', () => {
+    const pages = autoComposePages({
+      title: 'Autumn Salon',
+      issueNumber: 'Issue No. 01',
+      editorName: 'dilara',
+      artworks,
+    });
+    const spreads = buildSpreads(pages);
+    expect(spreads[0].left).toBeNull();
+    expect(spreads[0].right.page.type).toBe('cover');
+    expect(spreads[1].left.page.type).toBe('toc');
+
+    render(
+      <EditorialFlipbook
+        publication={{
+          title: 'Autumn Salon',
+          issueNumber: 'Issue No. 01',
+          palette: EDITORIAL_TEMPLATES['luxury-editorial'].palette,
+          typography: EDITORIAL_TEMPLATES['luxury-editorial'].typography,
+          printSpec: EDITORIAL_TEMPLATES['luxury-editorial'].printSpec,
+          pages,
+        }}
+      />
+    );
+
+    expect(screen.getByText(/Page 1 \(Cover\)/i)).toBeInTheDocument();
+    const nextBtn = screen.getByRole('button', { name: 'Next →' });
+    expect(nextBtn).not.toBeDisabled();
+    fireEvent.click(nextBtn);
+  });
+});
+
+describe('Real PDF Export Engine (pdf-lib)', () => {
+  it('converts hex to CMYK cleanly and sanitizes Turkish characters for WinAnsi', () => {
+    const black = hexToCmykChannels('#000000');
+    expect(black.k).toBe(1);
+    const white = hexToCmykChannels('#ffffff');
+    expect(white).toEqual({ c: 0, m: 0, y: 0, k: 0 });
+    expect(toWinAnsiSafe('Şişli Çağdaş Müze — “Işık”')).toBe('Sisli Çagdas Müze - "Isik"');
+  });
+
+  it('produces real downloadable Digital and Print-Ready PDF binaries', async () => {
+    const pages = autoComposePages({
+      title: 'Istanbul Modern Monograph',
+      subtitle: 'Light & Form',
+      issueNumber: 'Issue No. 02',
+      publicationDate: 'December 2026',
+      editorName: 'dilara',
+      artworks,
+    });
+    const pub = {
+      title: 'Istanbul Modern Monograph',
+      subtitle: 'Light & Form',
+      issueNumber: 'Issue No. 02',
+      editorName: 'dilara',
+      palette: EDITORIAL_TEMPLATES['museum-catalogue'].palette,
+      typography: EDITORIAL_TEMPLATES['museum-catalogue'].typography,
+      printSpec: EDITORIAL_TEMPLATES['museum-catalogue'].printSpec,
+      pages,
+    };
+
+    const digital = await exportPublicationPdf(pub, { mode: 'digital' });
+    expect(digital.filename).toBe('istanbul-modern-monograph-digital.pdf');
+    expect(digital.pageCount).toBe(pages.length);
+    expect(digital.byteLength).toBeGreaterThan(500);
+
+    const print = await exportPublicationPdf(pub, { mode: 'print' });
+    expect(print.filename).toBe('istanbul-modern-monograph-print-ready.pdf');
+    expect(print.pageCount).toBe(pages.length);
+    expect(print.byteLength).toBeGreaterThan(digital.byteLength);
+  });
+});

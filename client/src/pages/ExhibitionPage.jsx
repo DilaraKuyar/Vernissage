@@ -268,6 +268,11 @@ function ExhibitionDetail({ id, invite }) {
             </Button>
           )}
           {canEdit && (
+            <Button variant="secondary" to={`/exhibitions/${id}/publish`}>
+              Create Publication
+            </Button>
+          )}
+          {canEdit && (
             <Button variant="secondary" to={`/exhibitions/${id}/edit`}>
               Edit exhibition
             </Button>

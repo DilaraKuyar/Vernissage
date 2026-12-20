@@ -7,6 +7,7 @@ import { apiAssetUrl } from '../api/collection.js';
 import { getPublicCollectionsByCurator } from '../api/collections.js';
 import { getCurator } from '../api/curators.js';
 import { getApiError } from '../api/http.js';
+import { getPublicPublicationsByCurator } from '../api/publications.js';
 import ExhibitionGrid from '../components/exhibitions/ExhibitionGrid.jsx';
 import FollowButton from '../components/social/FollowButton.jsx';
 import FollowListModal from '../components/social/FollowListModal.jsx';
@@ -63,6 +64,10 @@ export default function CuratorPage() {
   }, [username, data?.curator?.followersCount, data?.curator?.isFollowing]);
   const publicCollections = useFetch(
     ({ signal }) => getPublicCollectionsByCurator(username, { signal }).catch(() => []),
+    [username]
+  );
+  const publicPublications = useFetch(
+    ({ signal }) => getPublicPublicationsByCurator(username, { signal }).catch(() => []),
     [username]
   );
   // Only one component sets the title at a time: NotFoundPage does it for an unknown curator
@@ -271,6 +276,56 @@ export default function CuratorPage() {
                       )}
                       <p className="mt-2.5 text-xs font-medium text-ink-soft">
                         {pluralize(col.itemsCount, 'artwork')}
+                      </p>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {publicPublications.data?.length > 0 && (
+            <section className="mt-16 border-t border-ink/10 pt-12" aria-labelledby="curator-pubs">
+              <div className="mb-6 flex items-center gap-4">
+                <h2 id="curator-pubs" className="font-serif text-3xl text-ink">
+                  Editorial Publications
+                </h2>
+                <span
+                  aria-hidden="true"
+                  className="h-px w-20 bg-linear-to-r from-antique-gold/80 via-sand to-transparent"
+                />
+              </div>
+              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                {publicPublications.data.map((pub) => (
+                  <Link
+                    key={pub._id}
+                    to={`/publications/${pub._id}`}
+                    className="group overflow-hidden rounded-2xl border border-ink/10 bg-ivory/92 shadow-sm shadow-ink/5 transition-all hover:-translate-y-1 hover:border-antique-gold/55 hover:shadow-lg"
+                  >
+                    <div className="aspect-3/4 overflow-hidden bg-sand">
+                      {pub.coverImageUrl ? (
+                        <img
+                          src={apiAssetUrl(pub.coverImageUrl)}
+                          alt=""
+                          loading="lazy"
+                          className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                        />
+                      ) : (
+                        <div className="flex size-full items-center justify-center font-serif text-3xl text-antique-gold">
+                          {pub.title.charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                    </div>
+                    <div className="p-4">
+                      <p className="text-[10px] tracking-[0.2em] text-antique-gold uppercase">
+                        {pub.issueNumber}
+                      </p>
+                      <h3 className="mt-1 font-serif text-xl text-ink">{pub.title}</h3>
+                      {pub.subtitle && (
+                        <p className="mt-1 line-clamp-2 text-xs text-ink-soft">{pub.subtitle}</p>
+                      )}
+                      <p className="mt-2.5 text-xs font-medium text-ink-soft">
+                        {pluralize(pub.pageCount || 0, 'page')}
                       </p>
                     </div>
                   </Link>

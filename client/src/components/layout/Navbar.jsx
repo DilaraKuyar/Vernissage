@@ -322,6 +322,13 @@ export default function Navbar() {
                       My Exhibitions
                     </Link>
                     <Link
+                      to="/me?tab=publications"
+                      role="menuitem"
+                      className="block rounded-lg px-3 py-2 text-sm text-ink transition-colors hover:bg-sand/60"
+                    >
+                      Publications
+                    </Link>
+                    <Link
                       to="/collections"
                       role="menuitem"
                       className="block rounded-lg px-3 py-2 text-sm text-ink transition-colors hover:bg-sand/60"
@@ -488,6 +495,12 @@ export default function Navbar() {
                   <NavLink to="/me" end className={mobileLinkClass}>
                     My Exhibitions
                   </NavLink>
+                  <Link
+                    to="/me?tab=publications"
+                    className="block rounded-lg px-3 py-2.5 text-sm font-medium text-ink-soft hover:bg-sand/50 hover:text-ink"
+                  >
+                    Publications
+                  </Link>
                   <NavLink to="/collections" className={mobileLinkClass}>
                     My Collections
                   </NavLink>
