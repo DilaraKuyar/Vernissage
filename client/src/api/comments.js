@@ -4,17 +4,28 @@
 import http from './http.js';
 
 // Newest first. Returns { items, total, page, limit }
-export async function listComments(exhibitionId, { page = 1, limit = 10 } = {}, { signal } = {}) {
+export async function listComments(
+  exhibitionId,
+  { page = 1, limit = 10, invite } = {},
+  { signal } = {}
+) {
+  const params = { page, limit };
+  if (invite) params.invite = invite;
   const { data } = await http.get(`/exhibitions/${exhibitionId}/comments`, {
-    params: { page, limit },
+    params,
+    headers: invite ? { 'X-Invite-Token': invite } : undefined,
     signal,
   });
   return data;
 }
 
 // text: 1-500 characters. Returns the new comment
-export async function addComment(exhibitionId, text) {
-  const { data } = await http.post(`/exhibitions/${exhibitionId}/comments`, { text });
+export async function addComment(exhibitionId, text, { invite } = {}) {
+  const { data } = await http.post(
+    `/exhibitions/${exhibitionId}/comments`,
+    { text },
+    { headers: invite ? { 'X-Invite-Token': invite } : undefined }
+  );
   return data;
 }
 

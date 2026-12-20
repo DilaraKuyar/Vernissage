@@ -136,11 +136,22 @@ export default function ExplorePage() {
   }
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-12">
-      <h1 className="font-serif text-4xl text-ink">Explore exhibitions</h1>
-      <p className="mt-2 text-ink-soft">Walk through rooms curated by other visitors.</p>
+    <main className="mx-auto max-w-6xl px-4 py-12 sm:py-16">
+      <header className="mb-8">
+        <div className="flex items-center gap-4">
+          <p className="text-xs font-medium tracking-[0.26em] text-ink-soft uppercase">Gallery</p>
+          <span
+            aria-hidden="true"
+            className="h-px w-20 bg-linear-to-r from-antique-gold/80 via-sand to-transparent sm:w-28"
+          />
+        </div>
+        <h1 className="mt-3 font-serif text-4xl font-normal tracking-tight text-ink sm:text-5xl">
+          Explore exhibitions
+        </h1>
+        <p className="mt-2.5 text-ink-soft">Walk through rooms curated by other visitors.</p>
+      </header>
 
-      <div className="mt-8 flex flex-col gap-4 sm:flex-row sm:items-end">
+      <div className="flex flex-col gap-4 rounded-2xl border border-ink/10 bg-ivory/82 p-4 shadow-sm shadow-ink/5 backdrop-blur-md sm:flex-row sm:items-end">
         <form role="search" onSubmit={handleSubmit} className="flex-1">
           <Input
             label="Search"

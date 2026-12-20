@@ -1,9 +1,33 @@
-// API calls for public curator pages (/api/curators). No login needed.
+// API calls for public curator pages and follow actions (/api/curators).
 import http from './http.js';
 
-// Returns { curator: { username, bio, memberSince }, exhibitions: { items, total, page, limit } }.
-// Only published exhibitions are listed. A 404 means there is no such user.
+// Returns { curator: { _id, username, bio, avatarUrl, memberSince, followersCount, followingCount, isFollowing },
+//   exhibitions: { items, total, page, limit } }.
 export async function getCurator(username, params = {}, { signal } = {}) {
   const { data } = await http.get(`/curators/${encodeURIComponent(username)}`, { params, signal });
+  return data;
+}
+
+export async function followCurator(username) {
+  const { data } = await http.post(`/curators/${encodeURIComponent(username)}/follow`);
+  return data;
+}
+
+export async function unfollowCurator(username) {
+  const { data } = await http.delete(`/curators/${encodeURIComponent(username)}/follow`);
+  return data;
+}
+
+export async function getCuratorFollowers(username, { signal } = {}) {
+  const { data } = await http.get(`/curators/${encodeURIComponent(username)}/followers`, {
+    signal,
+  });
+  return data;
+}
+
+export async function getCuratorFollowing(username, { signal } = {}) {
+  const { data } = await http.get(`/curators/${encodeURIComponent(username)}/following`, {
+    signal,
+  });
   return data;
 }

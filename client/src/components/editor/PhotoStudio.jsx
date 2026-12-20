@@ -216,6 +216,7 @@ function usePaintWorker(active, onError) {
 // ---------- Small UI parts ----------
 
 function Slider({ label, value, min, max, step, onChange, display }) {
+  const pct = max > min ? ((value - min) / (max - min)) * 100 : 0;
   return (
     <label className="block">
       <span className="flex justify-between text-sm text-ink">
@@ -228,8 +229,9 @@ function Slider({ label, value, min, max, step, onChange, display }) {
         max={max}
         step={step}
         value={value}
+        style={{ '--slider-pct': `${pct}%` }}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="mt-1.5 w-full accent-brass"
+        className="museum-slider mt-2 w-full"
       />
     </label>
   );
@@ -651,9 +653,24 @@ export default function PhotoStudio({
                   />
                 </>
               ) : (
-                <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl p-8 text-center text-ink-soft focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brass">
-                  <span className="text-4xl" aria-hidden="true">
-                    🖼️
+                <label className="flex cursor-pointer flex-col items-center gap-2.5 rounded-xl p-8 text-center text-ink-soft focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-antique-gold">
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex size-14 items-center justify-center rounded-full border border-antique-gold/35 bg-ivory/85 text-antique-gold shadow-sm shadow-ink/5"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      className="size-6"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+                      <circle cx="9" cy="10" r="1.5" />
+                      <path d="m20.5 16-4.8-4.8a1.5 1.5 0 0 0-2.1 0L7 17.8" />
+                    </svg>
                   </span>
                   <span className="font-serif text-lg text-ink">Choose a photo</span>
                   <span className="text-sm">or drag and drop it here</span>
@@ -721,10 +738,10 @@ export default function PhotoStudio({
               </p>
             )}
 
-            <p className="mt-4 rounded-xl border border-brass/30 bg-brass/10 p-3 text-xs leading-relaxed text-ink-soft">
-              Everyone can see the paintings in a published exhibition. Your original photo is kept
-              only so you can edit the painting later, and only you can see it. If there are people
-              in your photo, make sure they are okay with it.
+            <p className="mt-4 border-t border-ink/10 pt-3 text-[11px] leading-relaxed text-ink-soft/85">
+              Paintings in a published exhibition are visible to all visitors. Your original photo
+              stays private so you can re-edit later. Please ensure anyone pictured has given
+              consent.
             </p>
           </div>
 

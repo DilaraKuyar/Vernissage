@@ -8,6 +8,7 @@ import ErrorBoundary from '../components/ui/ErrorBoundary.jsx';
 import Input from '../components/ui/Input.jsx';
 import Modal from '../components/ui/Modal.jsx';
 import Pagination from '../components/ui/Pagination.jsx';
+import SearchBar from '../components/collection/SearchBar.jsx';
 
 describe('Button', () => {
   it('renders a disabled busy button while loading', () => {
@@ -111,5 +112,19 @@ describe('ErrorBoundary', () => {
     expect(screen.getByRole('button', { name: /reload page/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /go to home/i })).toBeInTheDocument();
     errorSpy.mockRestore();
+  });
+});
+
+describe('SearchBar external value updates', () => {
+  it('syncs external value changes (e.g. movement preset) without bouncing onSearch("") back', async () => {
+    const onSearch = vi.fn();
+    const { rerender } = render(<SearchBar value="" onSearch={onSearch} allowEmpty />);
+
+    rerender(<SearchBar value="monet" onSearch={onSearch} allowEmpty />);
+    expect(screen.getByRole('searchbox')).toHaveValue('monet');
+
+    // Wait a macrotask so any buggy 0ms debounce timer would have fired
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onSearch).not.toHaveBeenCalled();
   });
 });

@@ -14,7 +14,9 @@ function readToken(req) {
 async function userFromToken(token) {
   try {
     const payload = jwt.verify(token, env.jwtSecret);
-    return await User.findById(payload.sub);
+    const user = await User.findById(payload.sub);
+    if (!user || user.isActive === false) return null;
+    return user;
   } catch {
     return null;
   }

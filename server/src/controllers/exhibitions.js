@@ -1,23 +1,61 @@
 // Exhibitions: create, list, edit, delete, views, likes, reactions and comments.
 // Rules: at least 3 artworks to publish. When an exhibition is deleted, its likes, comments and
 // reactions are deleted too. When an artwork is removed from an exhibition, its reactions are deleted.
+import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import { Comment } from '../models/Comment.js';
-import { Exhibition, itemKeyOf, MIN_ITEMS_TO_PUBLISH } from '../models/Exhibition.js';
+import {
+  Exhibition,
+  itemKeyOf,
+  MIN_ITEMS_TO_PUBLISH,
+  PUBLIC_VISIBILITY_FILTER,
+} from '../models/Exhibition.js';
+import { Follow } from '../models/Follow.js';
 import { Like } from '../models/Like.js';
 import { Reaction, REACTION_TYPES } from '../models/Reaction.js';
+import { User, avatarUrlOf, normalizeSettings } from '../models/User.js';
 import { UserArtwork, userArtworkImageUrl } from '../models/UserArtwork.js';
 import { deleteExhibitionsWithActivity } from '../services/cleanup.js';
 import { getObjects, toArtworkSummary } from '../services/metService.js';
+import {
+  createNotification,
+  notifyFollowersOfNewExhibition,
+} from '../services/notifications.js';
 import { ApiError } from '../utils/ApiError.js';
 import { paginated } from '../utils/pagination.js';
 
 const OWNER_FIELDS = 'username';
+const INVITED_USER_FIELDS = 'username avatar.updatedAt';
+
+function generateInviteToken() {
+  return crypto.randomBytes(24).toString('base64url');
+}
+
+export function tokensMatch(stored, provided) {
+  if (typeof stored !== 'string' || typeof provided !== 'string') return false;
+  if (!stored || !provided) return false;
+  const a = Buffer.from(stored, 'utf8');
+  const b = Buffer.from(provided, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+export function extractInviteToken(req) {
+  const fromQuery = typeof req.query?.invite === 'string' ? req.query.invite.trim() : '';
+  if (fromQuery) return fromQuery;
+  const fromHeader =
+    typeof req.headers?.['x-invite-token'] === 'string'
+      ? req.headers['x-invite-token'].trim()
+      : '';
+  return fromHeader || null;
+}
 
 // ---------- Helpers ----------
 
-async function loadExhibition(id) {
-  const exhibition = await Exhibition.findById(id);
+async function loadExhibition(id, { includeInviteToken = false } = {}) {
+  const query = Exhibition.findById(id);
+  if (includeInviteToken) query.select('+inviteToken');
+  const exhibition = await query;
   if (!exhibition) throw new ApiError(404, 'NOT_FOUND', 'Exhibition not found');
   return exhibition;
 }
@@ -32,25 +70,52 @@ function isOwnerOrAdmin(user, exhibition) {
   return user.role === 'admin' || ownerIdOf(exhibition) === user._id.toString();
 }
 
-function canView(user, exhibition) {
-  return exhibition.status === 'published' || isOwnerOrAdmin(user, exhibition);
+function isInvitedUser(user, exhibition) {
+  if (!user || !Array.isArray(exhibition.invitedUsers)) return false;
+  const userId = user._id.toString();
+  return exhibition.invitedUsers.some((entry) => (entry?._id ?? entry).toString() === userId);
 }
 
-// For other people a draft looks like it does not exist (404)
-async function loadVisibleExhibition(id, user) {
-  const exhibition = await loadExhibition(id);
-  if (!canView(user, exhibition)) throw new ApiError(404, 'NOT_FOUND', 'Exhibition not found');
+export function canView(user, exhibition, inviteToken = null) {
+  if (isOwnerOrAdmin(user, exhibition)) return true;
+  if (exhibition.status !== 'published') return false;
+  const visibility = exhibition.visibility || 'public';
+  if (visibility === 'public') return true;
+  if (visibility === 'private') return isInvitedUser(user, exhibition);
+  if (visibility === 'unlisted') {
+    return Boolean(exhibition.inviteToken && inviteToken && tokensMatch(exhibition.inviteToken, inviteToken));
+  }
+  return false;
+}
+
+// For unauthorized visitors, drafts, private exhibitions, and unlisted exhibitions without a valid
+// invite token all answer 404 so existence is never leaked.
+async function loadVisibleExhibition(id, req) {
+  const exhibition = await loadExhibition(id, { includeInviteToken: true });
+  if (!canView(req.user, exhibition, extractInviteToken(req))) {
+    throw new ApiError(404, 'NOT_FOUND', 'Exhibition not found');
+  }
   return exhibition;
 }
 
-// Someone else's draft answers 404 like it does for GET, so changing or deleting it does not reveal that
-// it exists; someone else's published exhibition (visible anyway) answers 403
+// Someone else's draft or private/unlisted exhibition answers 404 like it does for GET, so changing
+// or deleting it does not reveal that it exists; someone else's public exhibition answers 403.
 function assertCanEdit(user, exhibition) {
   if (isOwnerOrAdmin(user, exhibition)) return;
-  if (exhibition.status !== 'published') {
+  if (!canView(user, exhibition)) {
     throw new ApiError(404, 'NOT_FOUND', 'Exhibition not found');
   }
   throw new ApiError(403, 'FORBIDDEN', 'You can only change your own exhibitions');
+}
+
+function serializeInvitedUsers(exhibition) {
+  return (exhibition.invitedUsers ?? [])
+    .filter((u) => u && typeof u === 'object' && u.username)
+    .map((u) => ({
+      _id: u._id,
+      username: u.username,
+      avatarUrl: avatarUrlOf(u),
+    }));
 }
 
 // Checks that the artworks exist and that the user artworks belong to the exhibition owner
@@ -93,8 +158,11 @@ export function summary(exhibition) {
   const obj = exhibition.toObject();
   delete obj.__v;
   delete obj.items;
+  delete obj.inviteToken;
+  delete obj.invitedUsers;
   return {
     ...obj,
+    visibility: exhibition.visibility || 'public',
     itemsCount: exhibition.items.length,
     coverImageUrl: coverImageUrl(exhibition),
   };
@@ -174,7 +242,7 @@ function voterKeyFor(user, visitorId) {
 export async function listExhibitions(req, res) {
   const { q, sort, featured, page, limit } = req.validated.query;
 
-  const filter = { status: 'published' };
+  const filter = { status: 'published', ...PUBLIC_VISIBILITY_FILTER };
   if (q) {
     // Substring match (case-insensitive) so partial queries like "d" or "de" find matching exhibitions
     const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -209,8 +277,15 @@ export async function listMyExhibitions(req, res) {
 
 // GET /api/exhibitions/:id  (exhibition detail, plan section 6)
 export async function getExhibition(req, res) {
-  const exhibition = await loadVisibleExhibition(req.params.id, req.user);
-  await exhibition.populate('owner', OWNER_FIELDS);
+  const exhibition = await loadVisibleExhibition(req.params.id, req);
+  const canEdit = isOwnerOrAdmin(req.user, exhibition);
+  await exhibition.populate('owner', 'username isActive');
+  if (exhibition.owner?.isActive === false && !canEdit) {
+    throw new ApiError(404, 'NOT_FOUND', 'Exhibition not found');
+  }
+  if (canEdit) {
+    await exhibition.populate('invitedUsers', INVITED_USER_FIELDS);
+  }
 
   const visitorId =
     typeof req.query.visitorId === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(req.query.visitorId)
@@ -243,35 +318,45 @@ export async function getExhibition(req, res) {
     })
     .filter(Boolean);
 
-  res.json({
+  const payload = {
     _id: exhibition._id,
     title: exhibition.title,
     description: exhibition.description,
     roomTheme: exhibition.roomTheme,
     status: exhibition.status,
+    visibility: exhibition.visibility || 'public',
     featured: exhibition.featured,
     likesCount: exhibition.likesCount,
     viewsCount: exhibition.viewsCount,
     likedByMe: Boolean(liked),
-    canEdit: isOwnerOrAdmin(req.user, exhibition),
+    canEdit,
     coverMetObjectId: exhibition.coverMetObjectId,
     owner: { _id: exhibition.owner._id, username: exhibition.owner.username },
     items,
     createdAt: exhibition.createdAt,
     updatedAt: exhibition.updatedAt,
     publishedAt: exhibition.publishedAt,
-  });
+  };
+
+  if (canEdit) {
+    payload.inviteToken = exhibition.inviteToken ?? null;
+    payload.invitedUsers = serializeInvitedUsers(exhibition);
+  }
+
+  res.json(payload);
 }
 
 // POST /api/exhibitions  -> always created as a draft
 export async function createExhibition(req, res) {
-  const { title, description, roomTheme, items } = req.body;
+  const { title, description, roomTheme, visibility, items } = req.body;
   await assertItemsValid(items, req.user._id);
 
   const exhibition = await Exhibition.create({
     title,
     description,
     roomTheme,
+    visibility,
+    inviteToken: visibility === 'unlisted' ? generateInviteToken() : null,
     items,
     owner: req.user._id,
     status: 'draft',
@@ -283,7 +368,7 @@ export async function createExhibition(req, res) {
 
 // PATCH /api/exhibitions/:id
 export async function updateExhibition(req, res) {
-  const exhibition = await loadExhibition(req.params.id);
+  const exhibition = await loadExhibition(req.params.id, { includeInviteToken: true });
   assertCanEdit(req.user, exhibition);
 
   const body = req.body;
@@ -326,12 +411,28 @@ export async function updateExhibition(req, res) {
   if (body.description !== undefined) exhibition.description = body.description;
   if (body.roomTheme !== undefined) exhibition.roomTheme = body.roomTheme;
 
+  if (body.visibility !== undefined) {
+    exhibition.visibility = body.visibility;
+    if (body.visibility === 'unlisted' && !exhibition.inviteToken) {
+      exhibition.inviteToken = generateInviteToken();
+    }
+    if (body.visibility !== 'public') {
+      exhibition.featured = false;
+    }
+  }
+
+  const wasPublished = exhibition.status === 'published';
+
   if (body.status && body.status !== exhibition.status) {
     exhibition.status = body.status;
     if (body.status === 'published') exhibition.publishedAt = new Date();
   }
 
   await exhibition.save();
+
+  if (!wasPublished && exhibition.status === 'published') {
+    await notifyFollowersOfNewExhibition({ actor: exhibition.owner, exhibition });
+  }
 
   // Delete the reactions of artworks that were removed
   if (removedKeys.length > 0) {
@@ -351,20 +452,90 @@ export async function deleteExhibition(req, res) {
   res.status(204).end();
 }
 
+// POST /api/exhibitions/:id/invite-link -> generate or rotate the secret share link token
+export async function generateInviteLink(req, res) {
+  const exhibition = await loadExhibition(req.params.id, { includeInviteToken: true });
+  assertCanEdit(req.user, exhibition);
+
+  exhibition.inviteToken = generateInviteToken();
+  await exhibition.save();
+  res.json({ inviteToken: exhibition.inviteToken });
+}
+
+// DELETE /api/exhibitions/:id/invite-link -> revoke the current share link immediately
+export async function revokeInviteLink(req, res) {
+  const exhibition = await loadExhibition(req.params.id, { includeInviteToken: true });
+  assertCanEdit(req.user, exhibition);
+
+  exhibition.inviteToken = null;
+  await exhibition.save();
+  res.json({ inviteToken: null });
+}
+
+// POST /api/exhibitions/:id/invites -> invite a specific user by username or email
+export async function addInvitedUser(req, res) {
+  const exhibition = await loadExhibition(req.params.id);
+  assertCanEdit(req.user, exhibition);
+
+  const identifier = req.body.identifier.trim();
+  const target = await User.findOne({
+    $or: [{ username: identifier }, { email: identifier.toLowerCase() }],
+  }).select('_id username avatar.updatedAt');
+
+  if (!target) {
+    throw new ApiError(404, 'NOT_FOUND', 'No user found with that username or email');
+  }
+  if (target._id.toString() === ownerIdOf(exhibition)) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'The exhibition owner already has access');
+  }
+
+  const alreadyInvited = exhibition.invitedUsers.some(
+    (id) => id.toString() === target._id.toString()
+  );
+  if (!alreadyInvited) {
+    exhibition.invitedUsers.push(target._id);
+    await exhibition.save();
+    await createNotification({
+      recipient: target._id,
+      actor: req.user._id,
+      type: 'private_invite',
+      exhibition: exhibition._id,
+    });
+  }
+
+  await exhibition.populate('invitedUsers', INVITED_USER_FIELDS);
+  res.json({ invitedUsers: serializeInvitedUsers(exhibition) });
+}
+
+// DELETE /api/exhibitions/:id/invites/:userId -> revoke an invited user's access
+export async function removeInvitedUser(req, res) {
+  const exhibition = await loadExhibition(req.params.id);
+  assertCanEdit(req.user, exhibition);
+
+  const removeId = req.params.userId;
+  exhibition.invitedUsers = exhibition.invitedUsers.filter((id) => id.toString() !== removeId);
+  await exhibition.save();
+  await exhibition.populate('invitedUsers', INVITED_USER_FIELDS);
+  res.json({ invitedUsers: serializeInvitedUsers(exhibition) });
+}
+
 // POST /api/exhibitions/:id/view
 export async function addView(req, res) {
-  const exhibition = await Exhibition.findOneAndUpdate(
-    { _id: req.params.id, status: 'published' },
+  const exhibition = await loadVisibleExhibition(req.params.id, req);
+  if (exhibition.status !== 'published') {
+    throw new ApiError(404, 'NOT_FOUND', 'Exhibition not found');
+  }
+  const updated = await Exhibition.findByIdAndUpdate(
+    exhibition._id,
     { $inc: { viewsCount: 1 } },
     { returnDocument: 'after' }
   );
-  if (!exhibition) throw new ApiError(404, 'NOT_FOUND', 'Exhibition not found');
-  res.json({ viewsCount: exhibition.viewsCount });
+  res.json({ viewsCount: updated.viewsCount });
 }
 
 // POST /api/exhibitions/:id/like  -> like or unlike
 export async function toggleLike(req, res) {
-  const exhibition = await loadVisibleExhibition(req.params.id, req.user);
+  const exhibition = await loadVisibleExhibition(req.params.id, req);
   if (exhibition.status !== 'published') {
     throw new ApiError(400, 'VALIDATION_ERROR', 'Only published exhibitions can be liked');
   }
@@ -394,13 +565,23 @@ export async function toggleLike(req, res) {
     { $inc: { likesCount: delta } },
     { returnDocument: 'after' }
   );
+
+  if (liked && delta === 1) {
+    await createNotification({
+      recipient: exhibition.owner,
+      actor: req.user._id,
+      type: 'exhibition_like',
+      exhibition: exhibition._id,
+    });
+  }
+
   res.json({ liked, likesCount: Math.max(0, updated.likesCount) });
 }
 
 // POST /api/exhibitions/:id/items/:itemKey/reactions
 // Same reaction again = remove it, a different reaction = change it.
 export async function reactToItem(req, res) {
-  const exhibition = await loadVisibleExhibition(req.params.id, req.user);
+  const exhibition = await loadVisibleExhibition(req.params.id, req);
   const { itemKey } = req.params;
   const { type, visitorId } = req.body;
 
@@ -435,7 +616,7 @@ export async function reactToItem(req, res) {
 
 // GET /api/exhibitions/:id/comments  -> newest first, with pages
 export async function listComments(req, res) {
-  const exhibition = await loadVisibleExhibition(req.params.id, req.user);
+  const exhibition = await loadVisibleExhibition(req.params.id, req);
   const { page, limit } = req.validated.query;
 
   const filter = { exhibition: exhibition._id };
@@ -453,12 +634,41 @@ export async function listComments(req, res) {
 
 // POST /api/exhibitions/:id/comments
 export async function createComment(req, res) {
-  const exhibition = await loadVisibleExhibition(req.params.id, req.user);
+  const exhibition = await loadVisibleExhibition(req.params.id, req);
+
+  if (!isOwnerOrAdmin(req.user, exhibition)) {
+    const ownerDoc = await User.findById(exhibition.owner).select('settings').lean();
+    const allowComments = normalizeSettings(ownerDoc?.settings).allowComments;
+    if (allowComments === 'none') {
+      throw new ApiError(403, 'FORBIDDEN', 'The curator has disabled comments on their exhibitions');
+    }
+    if (allowComments === 'followers') {
+      const follows = await Follow.exists({
+        follower: req.user._id,
+        following: exhibition.owner,
+      });
+      if (!follows) {
+        throw new ApiError(
+          403,
+          'FORBIDDEN',
+          'Only followers of this curator can comment on their exhibitions'
+        );
+      }
+    }
+  }
+
   const comment = await Comment.create({
     exhibition: exhibition._id,
     author: req.user._id,
     text: req.body.text,
   });
   await comment.populate('author', 'username');
+  await createNotification({
+    recipient: exhibition.owner,
+    actor: req.user._id,
+    type: 'comment',
+    exhibition: exhibition._id,
+    message: req.body.text.slice(0, 140),
+  });
   res.status(201).json(comment);
 }

@@ -6,6 +6,7 @@ import { createBrowserRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import App from './App.jsx';
 import ErrorBoundary, { ErrorFallback } from './components/ui/ErrorBoundary.jsx';
+import { AccessibilityProvider } from './context/AccessibilityContext.jsx';
 import { AuthProvider } from './context/AuthContext.jsx';
 import './index.css';
 
@@ -13,9 +14,11 @@ const router = createBrowserRouter([
   {
     path: '*',
     element: (
-      <AuthProvider>
-        <App />
-      </AuthProvider>
+      <AccessibilityProvider>
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      </AccessibilityProvider>
     ),
     errorElement: <ErrorFallback />,
   },

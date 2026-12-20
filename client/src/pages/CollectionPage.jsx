@@ -45,19 +45,27 @@ export default function CollectionPage() {
   const handleSearch = useCallback((text) => updateParam('q', text), [updateParam]);
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-12">
+    <main className="mx-auto max-w-6xl px-4 py-12 sm:py-16">
       <header className="mb-8">
-        <p className="text-xs font-medium tracking-widest text-brass uppercase">
-          The Metropolitan Museum of Art · Open Access
-        </p>
-        <h1 className="mt-2 font-serif text-4xl text-ink">The Met Collection</h1>
-        <p className="mt-2 max-w-2xl text-ink-soft">
+        <div className="flex items-center gap-4">
+          <p className="text-xs font-medium tracking-[0.24em] text-ink-soft uppercase">
+            The Met · Open Access
+          </p>
+          <span
+            aria-hidden="true"
+            className="h-px w-20 bg-linear-to-r from-antique-gold/80 via-sand to-transparent sm:w-28"
+          />
+        </div>
+        <h1 className="mt-3 font-serif text-4xl font-normal tracking-tight text-ink sm:text-5xl">
+          The Met Collection
+        </h1>
+        <p className="mt-2.5 max-w-2xl text-ink-soft">
           Explore public domain masterpieces in their true proportions and bring them into your own
           3D gallery.
         </p>
       </header>
 
-      <div className="mb-8 flex flex-col gap-3 rounded-2xl border border-ink/10 bg-cream-dark/45 p-4 sm:flex-row sm:items-center">
+      <div className="mb-8 flex flex-col gap-3 rounded-2xl border border-ink/10 bg-ivory/82 p-4 shadow-sm shadow-ink/5 backdrop-blur-md sm:flex-row sm:items-center">
         <SearchBar
           value={q}
           onSearch={handleSearch}

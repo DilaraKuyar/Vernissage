@@ -37,6 +37,7 @@ describe('editorState constructors & artwork helpers', () => {
       title: '',
       description: '',
       roomTheme: 'white',
+      visibility: 'public',
       coverMetObjectId: null,
       items: {},
     });

@@ -16,3 +16,7 @@ export function limitField(max, defaultValue) {
     .max(max, `Limit must be at most ${max}.`)
     .default(defaultValue);
 }
+
+export function objectIdField(message = 'Invalid id.') {
+  return z.string({ message }).regex(/^[a-f\d]{24}$/i, message);
+}

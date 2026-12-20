@@ -2,10 +2,13 @@
 // so every path follows the same rules.
 import { Comment } from '../models/Comment.js';
 import { Exhibition, MIN_ITEMS_TO_PUBLISH } from '../models/Exhibition.js';
+import { Follow } from '../models/Follow.js';
 import { Like } from '../models/Like.js';
+import { Notification } from '../models/Notification.js';
 import { Reaction } from '../models/Reaction.js';
 import { User } from '../models/User.js';
 import { UserArtwork } from '../models/UserArtwork.js';
+import { UserCollection } from '../models/UserCollection.js';
 
 // Deletes exhibitions together with their likes, comments and reactions
 export async function deleteExhibitionsWithActivity(exhibitionIds) {
@@ -15,6 +18,7 @@ export async function deleteExhibitionsWithActivity(exhibitionIds) {
     Like.deleteMany(filter),
     Comment.deleteMany(filter),
     Reaction.deleteMany(filter),
+    Notification.deleteMany(filter),
   ]);
   await Exhibition.deleteMany({ _id: { $in: exhibitionIds } });
 }
@@ -77,7 +81,14 @@ export async function deleteUserWithContent(user) {
 
   await deleteExhibitionsWithActivity(ownExhibitions);
   await removeUserArtworksFromExhibitions(photos);
+  await Exhibition.updateMany(
+    { invitedUsers: user._id },
+    { $pull: { invitedUsers: user._id } }
+  );
   await UserArtwork.deleteMany({ _id: { $in: photos } });
+  await UserCollection.deleteMany({ owner: user._id });
+  await Follow.deleteMany({ $or: [{ follower: user._id }, { following: user._id }] });
+  await Notification.deleteMany({ $or: [{ recipient: user._id }, { actor: user._id }] });
   await deleteActivityOfUser(user._id);
   await User.deleteOne({ _id: user._id });
 }

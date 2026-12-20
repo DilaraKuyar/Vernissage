@@ -9,9 +9,11 @@ import { errorHandler } from './middleware/errorHandler.js';
 import adminRoutes from './routes/admin.js';
 import authRoutes from './routes/auth.js';
 import collectionRoutes from './routes/collection.js';
+import userCollectionRoutes from './routes/collections.js';
 import commentRoutes from './routes/comments.js';
 import curatorRoutes from './routes/curators.js';
 import exhibitionRoutes from './routes/exhibitions.js';
+import notificationRoutes from './routes/notifications.js';
 import userArtworkRoutes from './routes/userArtworks.js';
 import userRoutes from './routes/users.js';
 
@@ -45,7 +47,9 @@ app.get('/api/health', (req, res) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/collection', collectionRoutes);
+app.use('/api/collections', userCollectionRoutes);
 app.use('/api/exhibitions', exhibitionRoutes);
+app.use('/api/notifications', notificationRoutes);
 app.use('/api/comments', commentRoutes);
 app.use('/api/user-artworks', userArtworkRoutes);
 app.use('/api/users', userRoutes);

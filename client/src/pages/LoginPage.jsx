@@ -67,51 +67,62 @@ export default function LoginPage() {
   const notice = NOTICES[location.state?.reason] ?? '';
 
   return (
-    <main className="mx-auto w-full max-w-md px-4 py-12 sm:py-16">
-      <h1 className="font-serif text-4xl text-ink">Log in</h1>
-      <p className="mt-2 text-ink-soft">Welcome back to Vernissage.</p>
+    <main className="mx-auto w-full max-w-md px-4 py-14 sm:py-20">
+      <div className="rounded-3xl border border-ink/12 bg-ivory/88 p-7 shadow-[0_20px_50px_-24px_rgba(31,26,22,0.18)] backdrop-blur-md sm:p-9">
+        <div className="flex items-center gap-3">
+          <p className="text-xs font-medium tracking-[0.24em] text-ink-soft uppercase">
+            Curator Access
+          </p>
+          <span
+            aria-hidden="true"
+            className="h-px w-14 bg-linear-to-r from-antique-gold/80 to-transparent"
+          />
+        </div>
+        <h1 className="mt-3 font-serif text-4xl font-normal text-ink">Log in</h1>
+        <p className="mt-2 text-ink-soft">Welcome back to Vernissage.</p>
 
-      {notice && (
-        <p className="mt-6 rounded-lg border border-brass/40 bg-brass/10 px-4 py-3 text-sm text-ink">
-          {notice}
+        {notice && (
+          <p className="mt-6 rounded-xl border border-antique-gold/40 bg-antique-gold/10 px-4 py-3 text-sm text-ink">
+            {notice}
+          </p>
+        )}
+
+        <form onSubmit={handleSubmit} noValidate className="mt-7 space-y-5">
+          <Input
+            label="Email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            value={form.email}
+            onChange={updateField}
+            error={fieldErrors.email}
+          />
+          <Input
+            label="Password"
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            value={form.password}
+            onChange={updateField}
+            error={fieldErrors.password}
+          />
+          <ErrorMessage message={formError} />
+          <Button type="submit" size="lg" loading={submitting} className="w-full">
+            Log in
+          </Button>
+        </form>
+
+        <p className="mt-7 text-center text-sm text-ink-soft">
+          New to Vernissage?{' '}
+          <Link
+            to="/register"
+            state={location.state}
+            className="font-medium text-ink underline decoration-antique-gold underline-offset-4 hover:text-slate-blue"
+          >
+            Create an account
+          </Link>
         </p>
-      )}
-
-      <form onSubmit={handleSubmit} noValidate className="mt-8 space-y-5">
-        <Input
-          label="Email"
-          name="email"
-          type="email"
-          autoComplete="email"
-          value={form.email}
-          onChange={updateField}
-          error={fieldErrors.email}
-        />
-        <Input
-          label="Password"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          value={form.password}
-          onChange={updateField}
-          error={fieldErrors.password}
-        />
-        <ErrorMessage message={formError} />
-        <Button type="submit" size="lg" loading={submitting} className="w-full">
-          Log in
-        </Button>
-      </form>
-
-      <p className="mt-8 text-center text-sm text-ink-soft">
-        New to Vernissage?{' '}
-        <Link
-          to="/register"
-          state={location.state}
-          className="font-medium text-ink underline decoration-brass underline-offset-4"
-        >
-          Create an account
-        </Link>
-      </p>
+      </div>
     </main>
   );
 }

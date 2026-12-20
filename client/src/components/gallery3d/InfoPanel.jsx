@@ -2,6 +2,8 @@
 // link, previous/next and close. Phones: compact bottom sheet that shows the rest under "More about this work".
 // In both, only the artwork's details scroll: the reactions stay pinned just above previous/next/close.
 import { useId } from 'react';
+import { useAccessibility } from '../../context/AccessibilityContext.jsx';
+import ArtworkPaletteNotes from '../ui/ArtworkPaletteNotes.jsx';
 import ReactionButtons from './ReactionButtons.jsx';
 import { getArtistLine, getMetUrl } from './utils/artworkInfo.js';
 
@@ -111,10 +113,12 @@ export default function InfoPanel({
   onClose,
 }) {
   const detailsId = useId();
+  const { settings } = useAccessibility();
   if (!item) return null;
   const { artwork, wallText } = item;
   const metUrl = getMetUrl(artwork);
   const artistLine = getArtistLine(artwork);
+  const showColorNotes = settings.colorDescriptions && Boolean(artwork.imageUrl);
   const details = [
     ['Artist', artistLine],
     ['Date', artwork.date],
@@ -154,6 +158,14 @@ export default function InfoPanel({
           )}
           <h2 className="mt-3 font-serif text-2xl leading-snug text-ink">{title}</h2>
           <DetailList details={details} className="mt-5" />
+          {showColorNotes && (
+            <ArtworkPaletteNotes
+              imageUrl={artwork.imageUrl}
+              title={title}
+              compact
+              className="mt-4"
+            />
+          )}
           {wallText && <WallText text={wallText} />}
           {metUrl && <MetSource url={metUrl} />}
         </div>
@@ -170,7 +182,8 @@ export default function InfoPanel({
 
   // Phones: the artist is always shown under the title, so the expanded list only adds date and department.
   const moreDetails = details.filter(([label]) => label !== 'Artist');
-  const hasMore = moreDetails.length > 0 || Boolean(wallText) || Boolean(metUrl);
+  const hasMore =
+    moreDetails.length > 0 || Boolean(wallText) || Boolean(metUrl) || showColorNotes;
 
   return (
     <aside
@@ -189,6 +202,14 @@ export default function InfoPanel({
 
         <div id={detailsId} hidden={!expanded}>
           {moreDetails.length > 0 && <DetailList details={moreDetails} className="mt-4" />}
+          {showColorNotes && (
+            <ArtworkPaletteNotes
+              imageUrl={artwork.imageUrl}
+              title={title}
+              compact
+              className="mt-4"
+            />
+          )}
           {wallText && <WallText text={wallText} />}
           {metUrl && <MetSource url={metUrl} />}
         </div>

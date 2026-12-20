@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { apiAssetUrl } from '../../api/collection.js';
+import SaveToCollectionButton from './SaveToCollectionButton.jsx';
 
 function BrokenImage({ title }) {
   const initial = title?.trim().charAt(0).toUpperCase() || 'M';
@@ -122,8 +123,15 @@ export default function ArtworkCard({
   }
 
   return (
-    <Link to={`/collection/${artwork.metObjectId}`} className={className}>
-      {content}
-    </Link>
+    <div className="relative">
+      <Link to={`/collection/${artwork.metObjectId}`} className={className}>
+        {content}
+      </Link>
+      {isMasonry && (
+        <div className="absolute top-4 right-4 z-10">
+          <SaveToCollectionButton artwork={artwork} variant="icon" />
+        </div>
+      )}
+    </div>
   );
 }

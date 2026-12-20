@@ -3,7 +3,7 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
-import { User } from '../models/User.js';
+import { User, avatarUrlOf, normalizeSettings } from '../models/User.js';
 import { checkEmailDomain } from '../services/emailDomain.js';
 import { ApiError } from '../utils/ApiError.js';
 
@@ -21,7 +21,10 @@ export function publicUser(user) {
     username: user.username,
     email: user.email,
     role: user.role,
-    bio: user.bio,
+    bio: user.bio ?? '',
+    avatarUrl: avatarUrlOf(user),
+    isActive: user.isActive !== false,
+    settings: normalizeSettings(user.settings),
     createdAt: user.createdAt,
   };
 }
@@ -59,7 +62,15 @@ export async function login(req, res) {
     throw new ApiError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect');
   }
 
-  res.json({ token: signToken(user), user: publicUser(user) });
+  let reactivated = false;
+  if (user.isActive === false) {
+    user.isActive = true;
+    user.deactivatedAt = null;
+    await user.save();
+    reactivated = true;
+  }
+
+  res.json({ token: signToken(user), user: publicUser(user), reactivated });
 }
 
 export async function me(req, res) {

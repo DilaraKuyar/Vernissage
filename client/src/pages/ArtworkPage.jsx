@@ -9,9 +9,12 @@ import {
   toItemRefs,
   updateExhibition,
 } from '../api/exhibitions.js';
+import SaveToCollectionButton from '../components/collection/SaveToCollectionButton.jsx';
 import PhotoStudio from '../components/editor/PhotoStudio.jsx';
+import ArtworkPaletteNotes from '../components/ui/ArtworkPaletteNotes.jsx';
 import Button from '../components/ui/Button.jsx';
 import ErrorMessage from '../components/ui/ErrorMessage.jsx';
+import { useAccessibility } from '../context/AccessibilityContext.jsx';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
 const MAX_SLOTS = 12;
@@ -72,6 +75,9 @@ export default function ArtworkPage() {
   const [message, setMessage] = useState(null); // { type: 'ok' | 'error', text, link? }
 
   const [studioOpen, setStudioOpen] = useState(false);
+  const [showColors, setShowColors] = useState(false);
+  const { settings } = useAccessibility();
+  const displayColors = settings.colorDescriptions || showColors;
 
   // Load the artwork when the page opens (or the id changes)
   useEffect(() => {
@@ -191,8 +197,25 @@ export default function ArtworkPage() {
           <Detail label="Department" value={artwork.department} />
         </dl>
 
+        {displayColors ? (
+          <ArtworkPaletteNotes
+            imageUrl={metImageUrl(artwork.metObjectId, 'small')}
+            title={artwork.title}
+            className="mt-5"
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowColors(true)}
+            className="mt-4 text-xs font-medium text-ink-soft underline decoration-ink/30 underline-offset-4 transition-colors hover:text-ink"
+          >
+            Describe dominant colors
+          </button>
+        )}
+
         <div className="mt-7 flex flex-wrap gap-3">
           <Button onClick={openExhibitionList}>Add to my exhibition</Button>
+          <SaveToCollectionButton artwork={artwork} />
           <Button variant="secondary" onClick={() => setStudioOpen(true)}>
             Paint my photo in this style
           </Button>

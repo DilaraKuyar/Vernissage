@@ -1,21 +1,24 @@
-// My exhibitions page (/me): my drafts and published exhibitions with View, Edit and Delete (after a confirm).
+// My exhibitions page (/me): tabbed view for my curated exhibitions (drafts + published) and
+// exhibitions I have liked (/me?tab=liked).
 import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { deleteExhibition, getMyExhibitions } from '../api/exhibitions.js';
 import { getApiError } from '../api/http.js';
+import { getLikedExhibitions } from '../api/users.js';
 import ExhibitionGrid from '../components/exhibitions/ExhibitionGrid.jsx';
 import Button from '../components/ui/Button.jsx';
 import ErrorMessage from '../components/ui/ErrorMessage.jsx';
 import Modal from '../components/ui/Modal.jsx';
+import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 import { useFetch } from '../hooks/useFetch.js';
 import { formatRelativeTime, pluralize } from '../utils/format.js';
-import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
-function EmptyState() {
+function EmptyMine() {
   return (
     <div className="rounded-2xl border border-dashed border-ink/20 px-6 py-14 text-center">
-      <p className="font-serif text-2xl text-ink">You haven't curated an exhibition yet</p>
+      <p className="font-serif text-2xl text-ink">You haven&apos;t curated an exhibition yet</p>
       <p className="mt-2 text-ink-soft">
-        Pick artworks from The Met's collection and hang them in your own 3D room.
+        Pick artworks from The Met&apos;s collection and hang them in your own 3D room.
       </p>
       <Button to="/exhibitions/new" className="mt-6">
         New exhibition
@@ -24,9 +27,27 @@ function EmptyState() {
   );
 }
 
+function EmptyLiked() {
+  return (
+    <div className="rounded-2xl border border-dashed border-ink/20 px-6 py-14 text-center">
+      <p className="font-serif text-2xl text-ink">No liked exhibitions yet</p>
+      <p className="mt-2 text-ink-soft">
+        When you like an exhibition while exploring Vernissage, it will be saved right here.
+      </p>
+      <Button to="/explore" variant="secondary" className="mt-6">
+        Explore exhibitions
+      </Button>
+    </div>
+  );
+}
+
 export default function MyExhibitionsPage() {
-  useDocumentTitle('My exhibitions');
-  const { data, loading, error, reload } = useFetch(({ signal }) => getMyExhibitions({ signal }));
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === 'liked' ? 'liked' : 'mine';
+  useDocumentTitle(tab === 'liked' ? 'Liked exhibitions' : 'My exhibitions');
+
+  const mine = useFetch(({ signal }) => getMyExhibitions({ signal }), []);
+  const liked = useFetch(({ signal }) => getLikedExhibitions({ signal }), []);
   const [removedIds, setRemovedIds] = useState(() => new Set());
 
   // The exhibition waiting for "Delete" to be confirmed, and that request's state
@@ -34,9 +55,15 @@ export default function MyExhibitionsPage() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
 
-  const exhibitions = data ? data.filter((exhibition) => !removedIds.has(exhibition._id)) : null;
+  const exhibitions = mine.data
+    ? mine.data.filter((exhibition) => !removedIds.has(exhibition._id))
+    : null;
   const drafts = exhibitions?.filter((exhibition) => exhibition.status === 'draft').length ?? 0;
   const published = (exhibitions?.length ?? 0) - drafts;
+
+  function selectTab(nextTab) {
+    setParams(nextTab === 'liked' ? { tab: 'liked' } : {}, { replace: true });
+  }
 
   function askToDelete(exhibition) {
     setDeleteError('');
@@ -65,41 +92,96 @@ export default function MyExhibitionsPage() {
     <main className="mx-auto max-w-6xl px-4 py-12">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-serif text-4xl text-ink">My exhibitions</h1>
+          <div className="flex items-center gap-4">
+            <p className="text-xs font-medium tracking-[0.24em] text-ink-soft uppercase">
+              Personal Archive
+            </p>
+            <span
+              aria-hidden="true"
+              className="h-px w-20 bg-linear-to-r from-antique-gold/80 via-sand to-transparent"
+            />
+          </div>
+          <h1 className="mt-3 font-serif text-4xl font-normal tracking-tight text-ink sm:text-5xl">
+            {tab === 'liked' ? 'Liked exhibitions' : 'My exhibitions'}
+          </h1>
           <p className="mt-2 min-h-6 text-ink-soft" role="status">
-            {exhibitions?.length > 0 &&
-              `${pluralize(drafts, 'draft')} · ${pluralize(published, 'published', 'published')}`}
+            {tab === 'mine'
+              ? exhibitions?.length > 0 &&
+                `${pluralize(drafts, 'draft')} · ${pluralize(published, 'published', 'published')}`
+              : liked.data?.length > 0 && pluralize(liked.data.length, 'saved exhibition')}
           </p>
         </div>
         <Button to="/exhibitions/new">New exhibition</Button>
       </div>
 
-      <ExhibitionGrid
-        className="mt-8"
-        exhibitions={exhibitions}
-        loading={loading}
-        error={error}
-        onRetry={reload}
-        skeletonCount={3}
-        showStatus
-        empty={<EmptyState />}
-        renderActions={(exhibition) => (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button to={`/exhibitions/${exhibition._id}`} variant="secondary" size="sm">
-              View
-            </Button>
-            <Button to={`/exhibitions/${exhibition._id}/edit`} variant="secondary" size="sm">
-              Edit
-            </Button>
-            <Button variant="dangerGhost" size="sm" onClick={() => askToDelete(exhibition)}>
-              Delete
-            </Button>
-            <span className="ml-auto text-xs text-ink-soft">
-              Updated {formatRelativeTime(exhibition.updatedAt)}
-            </span>
-          </div>
-        )}
-      />
+      {/* Tab switcher */}
+      <div
+        role="tablist"
+        aria-label="Exhibition collections"
+        className="mt-6 inline-flex rounded-full border border-ink/15 bg-cream-dark/55 p-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'mine'}
+          onClick={() => selectTab('mine')}
+          className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
+            tab === 'mine' ? 'bg-ink text-cream shadow-sm' : 'text-ink-soft hover:text-ink'
+          }`}
+        >
+          My Exhibitions{exhibitions ? ` (${exhibitions.length})` : ''}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'liked'}
+          onClick={() => selectTab('liked')}
+          className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
+            tab === 'liked' ? 'bg-ink text-cream shadow-sm' : 'text-ink-soft hover:text-ink'
+          }`}
+        >
+          Liked Exhibitions{liked.data ? ` (${liked.data.length})` : ''}
+        </button>
+      </div>
+
+      {tab === 'mine' ? (
+        <ExhibitionGrid
+          className="mt-8"
+          exhibitions={exhibitions}
+          loading={mine.loading}
+          error={mine.error}
+          onRetry={mine.reload}
+          skeletonCount={3}
+          showStatus
+          empty={<EmptyMine />}
+          renderActions={(exhibition) => (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button to={`/exhibitions/${exhibition._id}`} variant="secondary" size="sm">
+                View
+              </Button>
+              <Button to={`/exhibitions/${exhibition._id}/edit`} variant="secondary" size="sm">
+                Edit
+              </Button>
+              <Button variant="dangerGhost" size="sm" onClick={() => askToDelete(exhibition)}>
+                Delete
+              </Button>
+              <span className="ml-auto text-xs text-ink-soft">
+                Updated {formatRelativeTime(exhibition.updatedAt)}
+              </span>
+            </div>
+          )}
+        />
+      ) : (
+        <ExhibitionGrid
+          className="mt-8"
+          exhibitions={liked.data ?? null}
+          loading={liked.loading}
+          error={liked.error}
+          onRetry={liked.reload}
+          skeletonCount={3}
+          empty={<EmptyLiked />}
+        />
+      )}
 
       <Modal open={Boolean(toDelete)} onClose={closeDialog} title="Delete this exhibition?">
         <p className="text-ink-soft">

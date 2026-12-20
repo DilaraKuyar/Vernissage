@@ -7,9 +7,17 @@ import { ROOM, SLOTS } from '../config/roomLayout.js';
 export const LIMITS = { titleMin: 3, titleMax: 80, descriptionMax: 1000, wallTextMax: 500 };
 export const MIN_ITEMS_TO_PUBLISH = 3;
 export const ROOM_THEMES = ['white', 'dark', 'warm'];
+export const VISIBILITY_MODES = ['public', 'unlisted', 'private'];
 
 export function emptyEditor() {
-  return { title: '', description: '', roomTheme: 'white', coverMetObjectId: null, items: {} };
+  return {
+    title: '',
+    description: '',
+    roomTheme: 'white',
+    visibility: 'public',
+    coverMetObjectId: null,
+    items: {},
+  };
 }
 
 // From GET /api/exhibitions/:id (items carry the full artwork) to editor state.
@@ -22,6 +30,7 @@ export function fromExhibition(exhibition) {
     title: exhibition.title,
     description: exhibition.description || '',
     roomTheme: exhibition.roomTheme,
+    visibility: exhibition.visibility || 'public',
     coverMetObjectId: exhibition.coverMetObjectId ?? null,
     items,
   };
@@ -123,6 +132,7 @@ export function toPayload(state) {
     title: state.title.trim(),
     description: state.description.trim(),
     roomTheme: state.roomTheme,
+    visibility: state.visibility || 'public',
     coverMetObjectId: effectiveCover(state),
     items: placedItems(state.items).map(({ slot, artwork, wallText }) => {
       const ref = { source: artwork.source, slot, wallText: wallText.trim() };

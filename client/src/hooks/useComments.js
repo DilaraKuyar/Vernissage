@@ -14,7 +14,7 @@ function appendNew(list, more) {
   return [...list, ...more.filter((c) => !seen.has(c._id))];
 }
 
-export function useComments(exhibitionId, enabled = true) {
+export function useComments(exhibitionId, enabled = true, invite) {
   const [state, setState] = useState({ comments: [], total: 0, loading: true, error: null });
   const [more, setMore] = useState({ loading: false, error: null });
   const [reloadCount, setReloadCount] = useState(0);
@@ -24,7 +24,7 @@ export function useComments(exhibitionId, enabled = true) {
     const controller = new AbortController();
     setState({ comments: [], total: 0, loading: true, error: null });
     setMore({ loading: false, error: null });
-    listComments(exhibitionId, { page: 1, limit: PAGE_SIZE }, { signal: controller.signal })
+    listComments(exhibitionId, { page: 1, limit: PAGE_SIZE, invite }, { signal: controller.signal })
       .then((data) =>
         setState({ comments: data.items, total: data.total, loading: false, error: null })
       )
@@ -37,7 +37,7 @@ export function useComments(exhibitionId, enabled = true) {
         }));
       });
     return () => controller.abort();
-  }, [exhibitionId, enabled, reloadCount]);
+  }, [exhibitionId, enabled, invite, reloadCount]);
 
   const reload = useCallback(() => setReloadCount((count) => count + 1), []);
 
@@ -54,7 +54,7 @@ export function useComments(exhibitionId, enabled = true) {
       let total = state.total;
       const fetched = [];
       for (let added = 0; added < PAGE_SIZE && list.length < total; page += 1) {
-        const data = await listComments(exhibitionId, { page, limit: PAGE_SIZE });
+        const data = await listComments(exhibitionId, { page, limit: PAGE_SIZE, invite });
         const next = appendNew(list, data.items);
         added += next.length - list.length;
         fetched.push(...data.items);
@@ -70,15 +70,15 @@ export function useComments(exhibitionId, enabled = true) {
         error: getApiError(err, "More comments couldn't be loaded.").message,
       });
     }
-  }, [exhibitionId, more.loading, state.comments, state.total]);
+  }, [exhibitionId, invite, more.loading, state.comments, state.total]);
 
   const add = useCallback(
     async (text) => {
-      const comment = await addComment(exhibitionId, text);
+      const comment = await addComment(exhibitionId, text, { invite });
       setState((old) => ({ ...old, comments: [comment, ...old.comments], total: old.total + 1 }));
       return comment;
     },
-    [exhibitionId]
+    [exhibitionId, invite]
   );
 
   const edit = useCallback(async (commentId, text) => {

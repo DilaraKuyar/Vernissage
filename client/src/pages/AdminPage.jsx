@@ -27,7 +27,7 @@ const PAGE_SIZE = 10;
 // value undefined: the stats are still loading (a warm shimmer bar in place of the number)
 function StatCard({ label, value }) {
   return (
-    <div className="rounded-2xl border border-ink/10 bg-cream p-5 shadow-sm shadow-ink/5">
+    <div className="rounded-2xl border border-ink/10 bg-ivory/86 p-5 shadow-sm shadow-ink/5 backdrop-blur-sm">
       <p className="text-xs font-medium tracking-widest text-brass uppercase">{label}</p>
       {value === undefined ? (
         <div className="mt-2 h-8 w-14 animate-pulse rounded bg-cream-dark" aria-hidden="true" />
@@ -228,10 +228,18 @@ export default function AdminPage() {
   return (
     <main className="mx-auto max-w-6xl space-y-12 px-4 py-12">
       <header>
-        <p className="text-xs font-medium tracking-widest text-brass uppercase">
-          Curatorial Administration
-        </p>
-        <h1 className="mt-2 font-serif text-4xl text-ink">Admin panel</h1>
+        <div className="flex items-center gap-4">
+          <p className="text-xs font-medium tracking-[0.24em] text-ink-soft uppercase">
+            Curatorial Administration
+          </p>
+          <span
+            aria-hidden="true"
+            className="h-px w-20 bg-linear-to-r from-antique-gold/80 via-sand to-transparent"
+          />
+        </div>
+        <h1 className="mt-3 font-serif text-4xl font-normal tracking-tight text-ink sm:text-5xl">
+          Admin panel
+        </h1>
         <p className="mt-2 text-ink-soft">
           Monitor gallery activity, manage curator roles, and feature standout exhibitions.
         </p>

@@ -1,17 +1,19 @@
 // Exhibition page (/exhibitions/:id): title, curator, likes and views, then the 3D room or the list view,
 // the curator's text and the comments. Drafts are shown only to their owner and admins (others get 404).
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { addView, reactToItem, toggleLike } from '../api/exhibitions.js';
 import { getApiError } from '../api/http.js';
 import CommentForm from '../components/exhibitions/CommentForm.jsx';
 import CommentList from '../components/exhibitions/CommentList.jsx';
+import ExhibitionAccessPanel from '../components/exhibitions/ExhibitionAccessPanel.jsx';
 import ExhibitionNotFound from '../components/exhibitions/ExhibitionNotFound.jsx';
 import LikeButton from '../components/exhibitions/LikeButton.jsx';
 import ListView from '../components/exhibitions/ListView.jsx';
 import { GalleryScene, useCanRender3D } from '../components/gallery3d/index.js';
 import Button from '../components/ui/Button.jsx';
 import ErrorMessage from '../components/ui/ErrorMessage.jsx';
+import Modal from '../components/ui/Modal.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { useComments } from '../hooks/useComments.js';
 import { useExhibition } from '../hooks/useExhibition.js';
@@ -47,7 +49,7 @@ function CommentsSkeleton() {
   );
 }
 
-function Comments({ exhibitionId, enabled, user }) {
+function Comments({ exhibitionId, enabled, user, invite }) {
   const {
     comments,
     total,
@@ -61,7 +63,7 @@ function Comments({ exhibitionId, enabled, user }) {
     add,
     edit,
     remove,
-  } = useComments(exhibitionId, enabled);
+  } = useComments(exhibitionId, enabled, invite);
 
   let list;
   if (error) list = <ErrorMessage message={error} onRetry={reload} />;
@@ -98,16 +100,20 @@ function Comments({ exhibitionId, enabled, user }) {
   );
 }
 
-function ExhibitionDetail({ id }) {
+function ExhibitionDetail({ id, invite }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const canRender3D = useCanRender3D();
-  const { exhibition, loading, error, notFound, reload, refresh, update } = useExhibition(id);
+  const { exhibition, loading, error, notFound, reload, refresh, update } = useExhibition(
+    id,
+    invite
+  );
   useDocumentTitle(notFound ? 'Exhibition not found' : (exhibition?.title ?? 'Exhibition'));
   const [chosenView, setChosenView] = useState(null); // null: 3D or list depending on the device
   const [likePending, setLikePending] = useState(false);
   const [likeError, setLikeError] = useState('');
+  const [accessOpen, setAccessOpen] = useState(false);
   const roomRef = useRef(null);
   const scrollToRoom = useRef(false);
 
@@ -120,10 +126,10 @@ function ExhibitionDetail({ id }) {
   useEffect(() => {
     if (!isPublished || viewSent.current) return;
     viewSent.current = true;
-    addView(id)
+    addView(id, { invite })
       .then(({ viewsCount }) => update({ viewsCount }))
       .catch(() => {}); // a view that wasn't counted is not worth an error message
-  }, [id, isPublished, update]);
+  }, [id, invite, isPublished, update]);
 
   // After "Open in 3D" on a phone, bring the room under the navbar so it fills the screen
   useEffect(() => {
@@ -136,7 +142,7 @@ function ExhibitionDetail({ id }) {
   // switching to the list and back to 3D still shows this visitor's reaction.
   const handleReact = useCallback(
     async (itemKey, type) => {
-      const result = await reactToItem(id, itemKey, type);
+      const result = await reactToItem(id, itemKey, type, { invite });
       update((old) => ({
         ...old,
         items: old.items.map((item) =>
@@ -147,7 +153,7 @@ function ExhibitionDetail({ id }) {
       }));
       return result;
     },
-    [id, update]
+    [id, invite, update]
   );
 
   async function handleLike() {
@@ -158,7 +164,7 @@ function ExhibitionDetail({ id }) {
     setLikePending(true);
     setLikeError('');
     try {
-      const { liked, likesCount } = await toggleLike(id);
+      const { liked, likesCount } = await toggleLike(id, { invite });
       update({ likedByMe: liked, likesCount });
     } catch (err) {
       setLikeError(getApiError(err, "Your like couldn't be saved.").message);
@@ -182,8 +188,22 @@ function ExhibitionDetail({ id }) {
   }
   if (loading || !exhibition) return <PageSkeleton />;
 
-  const { title, description, owner, publishedAt, viewsCount, likesCount, likedByMe, canEdit } =
-    exhibition;
+  const {
+    title,
+    description,
+    owner,
+    publishedAt,
+    viewsCount,
+    likesCount,
+    likedByMe,
+    canEdit,
+    visibility = 'public',
+    inviteToken = null,
+    invitedUsers = [],
+  } = exhibition;
+
+  const visibilityLabel =
+    visibility === 'private' ? 'Private' : visibility === 'unlisted' ? 'Unlisted' : null;
 
   return (
     <>
@@ -199,7 +219,14 @@ function ExhibitionDetail({ id }) {
 
       <header className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
         <div className="min-w-0">
-          <p className="text-xs tracking-[0.3em] text-ink-soft uppercase">Exhibition</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs tracking-[0.3em] text-ink-soft uppercase">Exhibition</p>
+            {visibilityLabel && (
+              <span className="rounded-full border border-ink/20 bg-sand/60 px-2.5 py-0.5 text-[11px] font-medium tracking-wide text-ink">
+                {visibilityLabel}
+              </span>
+            )}
+          </div>
           <h1 className="mt-2 font-serif text-3xl leading-tight break-words text-ink sm:text-4xl">
             {title}
           </h1>
@@ -235,6 +262,11 @@ function ExhibitionDetail({ id }) {
             pending={likePending}
             disabledReason={isPublished ? undefined : "Drafts can't be liked"}
           />
+          {canEdit && visibility !== 'public' && (
+            <Button variant="secondary" onClick={() => setAccessOpen(true)}>
+              Share &amp; Access
+            </Button>
+          )}
           {canEdit && (
             <Button variant="secondary" to={`/exhibitions/${id}/edit`}>
               Edit exhibition
@@ -279,17 +311,39 @@ function ExhibitionDetail({ id }) {
         </section>
       )}
 
-      <Comments exhibitionId={id} enabled user={user} />
+      <Comments exhibitionId={id} enabled user={user} invite={invite} />
+
+      {canEdit && visibility !== 'public' && (
+        <Modal
+          open={accessOpen}
+          onClose={() => setAccessOpen(false)}
+          title="Share & Access"
+        >
+          <ExhibitionAccessPanel
+            compact
+            exhibitionId={id}
+            visibility={visibility}
+            status={exhibition.status}
+            title={title}
+            inviteToken={inviteToken}
+            invitedUsers={invitedUsers}
+            onInviteTokenChange={(nextToken) => update({ inviteToken: nextToken })}
+            onInvitedUsersChange={(nextUsers) => update({ invitedUsers: nextUsers })}
+          />
+        </Modal>
+      )}
     </>
   );
 }
 
 export default function ExhibitionPage() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const invite = searchParams.get('invite') || undefined;
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 sm:py-10">
-      {/* A new id starts fresh: view choice, counted view and comments */}
-      <ExhibitionDetail key={id} id={id} />
+      {/* A new id or invite token starts fresh: view choice, counted view and comments */}
+      <ExhibitionDetail key={`${id}:${invite ?? ''}`} id={id} invite={invite} />
     </main>
   );
 }
