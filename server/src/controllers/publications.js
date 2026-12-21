@@ -7,8 +7,12 @@ import { Follow } from '../models/Follow.js';
 import { Publication } from '../models/Publication.js';
 import { User, normalizeSettings } from '../models/User.js';
 import { UserArtwork, userArtworkImageUrl } from '../models/UserArtwork.js';
-import { generateGroundedEditorial } from '../services/editorialAssistant.js';
-import { getObjects } from '../services/metService.js';
+import { fetchArtworkHistoricalContext } from '../services/artContextService.js';
+import {
+  generateGroundedEditorial,
+  splitEditorialTitle,
+} from '../services/editorialAssistant.js';
+import { enrichCachedArtwork, getObjects } from '../services/metService.js';
 import { ApiError } from '../utils/ApiError.js';
 
 const TEMPLATE_DEFAULTS = {
@@ -81,8 +85,8 @@ function romanNumeral(num) {
   return out || String(num);
 }
 
-// Loads rich artwork metadata (including medium, culture, department, large image URL) + visitor comments
-async function hydrateExhibitionSources(exhibition) {
+// Loads rich artwork metadata (artistBio, period, medium, dimensions, tags, Wikipedia context) + visitor comments
+async function hydrateExhibitionSources(exhibition, { withArtContext = false } = {}) {
   const sortedItems = [...(exhibition.items ?? [])].sort((a, b) => a.slot - b.slot);
   const metIds = sortedItems.filter((i) => i.source === 'met').map((i) => i.metObjectId);
   const userIds = sortedItems.filter((i) => i.source === 'user').map((i) => i.userArtworkId);
@@ -98,8 +102,12 @@ async function hydrateExhibitionSources(exhibition) {
   ]);
 
   const styleIds = userArtworks.map((a) => a.styleMetObjectId).filter(Boolean);
-  const metDocs =
+  let metDocs =
     metIds.length || styleIds.length ? await getObjects([...metIds, ...styleIds]) : [];
+
+  if (withArtContext && metDocs.length > 0) {
+    metDocs = await Promise.all(metDocs.map((doc) => enrichCachedArtwork(doc)));
+  }
 
   const metById = new Map(metDocs.map((a) => [a.metObjectId, a]));
   const userById = new Map(userArtworks.map((a) => [a._id.toString(), a]));
@@ -117,16 +125,23 @@ async function hydrateExhibitionSources(exhibition) {
         metObjectId: a.metObjectId,
         title: a.title || 'Untitled',
         artist: a.artist || '',
+        artistBio: a.artistBio || '',
         date: a.date || '',
+        period: a.period || '',
         medium: a.medium || '',
+        dimensions: a.dimensions || '',
         culture: a.culture || '',
         department: a.department || '',
+        creditLine: a.creditLine || '',
+        tags: Array.isArray(a.tags) ? a.tags : [],
+        artistWikidataUrl: a.artistWikidataUrl || '',
+        objectWikidataUrl: a.objectWikidataUrl || '',
         wallText: item.wallText || '',
         imageUrl: `/api/collection/image/${a.metObjectId}?size=small`,
         imageUrlLarge: `/api/collection/image/${a.metObjectId}?size=large`,
       });
     } else {
-      const u = userById.get(item.userArtworkId.toString());
+      const u = item.userArtworkId ? userById.get(item.userArtworkId.toString()) : null;
       if (!u) continue;
       const style = u.styleMetObjectId ? metById.get(u.styleMetObjectId) : null;
       const url = userArtworkImageUrl(u);
@@ -137,16 +152,32 @@ async function hydrateExhibitionSources(exhibition) {
         userArtworkId: u._id,
         title: u.title || 'Untitled',
         artist: u.owner?.username || '',
+        artistBio: '',
         date: '',
+        period: '',
         medium: style ? `Digital oil study inspired by ${style.title}` : 'PhotoStudio work',
+        dimensions: '',
         culture: '',
         department: 'Vernissage Studio',
+        creditLine: '',
+        tags: [],
         styleTitle: style?.title || null,
         wallText: item.wallText || '',
         imageUrl: url,
         imageUrlLarge: url,
       });
     }
+  }
+
+  if (withArtContext && artworks.length > 0) {
+    const contexts = await Promise.all(
+      artworks.map((work) => fetchArtworkHistoricalContext(work))
+    );
+    artworks.forEach((work, idx) => {
+      work.workSummary = contexts[idx]?.workSummary || '';
+      work.artistSummary = contexts[idx]?.artistSummary || '';
+      work.sourceUrl = contexts[idx]?.sourceUrl || '';
+    });
   }
 
   const formattedComments = comments.map((c) => ({
@@ -159,16 +190,26 @@ async function hydrateExhibitionSources(exhibition) {
   return { artworks, comments: formattedComments };
 }
 
+function clamp(value, max) {
+  if (typeof value !== 'string') return '';
+  return value.length > max ? value.slice(0, max) : value;
+}
+
+function plainSubdoc(value) {
+  if (!value) return {};
+  return typeof value.toObject === 'function' ? value.toObject() : value;
+}
+
 function artworkMetaPayload(a) {
   return {
-    itemKey: a.itemKey,
-    title: a.title,
-    artist: a.artist,
-    date: a.date,
-    medium: a.medium,
-    culture: a.culture,
-    department: a.department,
-    wallText: a.wallText,
+    itemKey: clamp(a.itemKey, 120),
+    title: clamp(a.title, 240),
+    artist: clamp(a.artist, 200),
+    date: clamp(a.date, 120),
+    medium: clamp(a.medium, 300),
+    culture: clamp(a.culture, 160),
+    department: clamp(a.department, 160),
+    wallText: clamp(a.wallText, 600),
   };
 }
 
@@ -184,12 +225,12 @@ function composeInitialPages({ title, subtitle, issueNumber, publicationDate, ed
     id: 'page-cover',
     type: 'cover',
     layout: template === 'avant-garde' ? 'avant-collage' : 'full-bleed',
-    kicker: `${issueNumber} · ${publicationDate}`,
-    heading: title,
-    subheading: subtitle || `Curated by ${editorName}`,
+    kicker: clamp(`${issueNumber} · ${publicationDate}`, 120),
+    heading: clamp(title, 200),
+    subheading: clamp(subtitle || `Curated by ${editorName}`, 260),
     body: '',
     quote: '',
-    quoteAuthor: editorName,
+    quoteAuthor: clamp(editorName, 120),
     imageUrl: coverWork?.imageUrl || '',
     imageUrlLarge: coverWork?.imageUrlLarge || '',
     artworkMeta: coverWork ? artworkMetaPayload(coverWork) : null,
@@ -199,7 +240,10 @@ function composeInitialPages({ title, subtitle, issueNumber, publicationDate, ed
   // Table of Contents
   const tocLines = [
     '01 · Editor’s Foreword',
-    ...artworks.map((a, idx) => `${String(idx + 2).padStart(2, '0')} · Plate ${romanNumeral(idx + 1)} — ${a.title}`),
+    ...artworks.map((a, idx) => {
+      const { displayTitle } = splitEditorialTitle(a.title);
+      return `${String(idx + 2).padStart(2, '0')} · Plate ${romanNumeral(idx + 1)} — ${displayTitle}`;
+    }),
     ...(comments.length > 0 ? [`${String(artworks.length + 2).padStart(2, '0')} · Visitor Voices`] : []),
   ];
   pages.push({
@@ -209,7 +253,7 @@ function composeInitialPages({ title, subtitle, issueNumber, publicationDate, ed
     kicker: 'Contents',
     heading: 'In This Edition',
     subheading: `${artworks.length} Selected Plates`,
-    body: tocLines.join('\n'),
+    body: clamp(tocLines.join('\n'), 6000),
     quote: '',
     quoteAuthor: '',
     imageUrl: artworks[1]?.imageUrl || coverWork?.imageUrl || '',
@@ -231,11 +275,11 @@ function composeInitialPages({ title, subtitle, issueNumber, publicationDate, ed
     type: 'foreword',
     layout: 'editorial-columns',
     kicker: 'Opening Essay',
-    heading: foreword.heading,
-    subheading: `By ${editorName}`,
-    body: foreword.draft,
-    quote: exhibition.description ? exhibition.description.slice(0, 180) : '',
-    quoteAuthor: editorName,
+    heading: clamp(foreword.heading, 200),
+    subheading: clamp(`By ${editorName}`, 260),
+    body: clamp(foreword.draft, 6000),
+    quote: clamp(exhibition.description ? exhibition.description.slice(0, 180) : '', 1000),
+    quoteAuthor: clamp(editorName, 120),
     styleOverrides: {},
   });
 
@@ -253,19 +297,24 @@ function composeInitialPages({ title, subtitle, issueNumber, publicationDate, ed
       !next.wallText;
 
     if (canPair) {
+      const w1 = splitEditorialTitle(work.title);
+      const w2 = splitEditorialTitle(next.title);
       pages.push({
         id: `page-diptych-${plateNum}`,
         type: 'diptych',
         layout: 'split-50',
         kicker: `Plates ${romanNumeral(plateNum)} & ${romanNumeral(plateNum + 1)}`,
-        heading: `${work.title} / ${next.title}`,
-        subheading: [work.artist, next.artist].filter(Boolean).join(' · '),
-        body: [
-          work.medium && `${work.title}: ${work.medium}${work.date ? ` (${work.date})` : ''}.`,
-          next.medium && `${next.title}: ${next.medium}${next.date ? ` (${next.date})` : ''}.`,
-        ]
-          .filter(Boolean)
-          .join('\n\n'),
+        heading: clamp(`${w1.displayTitle} / ${w2.displayTitle}`, 200),
+        subheading: clamp([work.artist, next.artist].filter(Boolean).join(' · '), 260),
+        body: clamp(
+          [
+            work.medium && `${w1.displayTitle}: ${work.medium}${work.date ? ` (${work.date})` : ''}.`,
+            next.medium && `${w2.displayTitle}: ${next.medium}${next.date ? ` (${next.date})` : ''}.`,
+          ]
+            .filter(Boolean)
+            .join('\n\n'),
+          6000
+        ),
         imageUrl: work.imageUrl,
         imageUrlLarge: work.imageUrlLarge,
         secondaryImageUrl: next.imageUrl,
@@ -288,22 +337,27 @@ function composeInitialPages({ title, subtitle, issueNumber, publicationDate, ed
       comments,
       itemKey: work.itemKey,
     });
+    const { displayTitle, seriesLine } = splitEditorialTitle(work.title);
+    const subheadingText = [work.artist, work.date, seriesLine].filter(Boolean).join(' · ');
 
-    const isFullPlate = plateNum % 3 === 0 && !work.wallText;
+    const isMonographFeature = plateNum === 1;
+    const isFullPlate = !isMonographFeature && plateNum % 3 === 0 && !work.wallText;
     pages.push({
       id: `page-plate-${plateNum}`,
       type: isFullPlate ? 'plate-full' : 'plate-editorial',
-      layout: isFullPlate
-        ? 'full-bleed'
-        : plateNum % 2 === 1
-          ? 'asymmetric-left'
-          : 'asymmetric-right',
+      layout: isMonographFeature
+        ? 'monograph-spread'
+        : isFullPlate
+          ? 'full-bleed'
+          : plateNum % 2 === 1
+            ? 'asymmetric-left'
+            : 'asymmetric-right',
       kicker: `Plate ${romanNumeral(plateNum)}`,
-      heading: work.title,
-      subheading: [work.artist, work.date].filter(Boolean).join(' · '),
-      body: essay.draft,
-      quote: work.wallText || '',
-      quoteAuthor: work.wallText ? editorName : '',
+      heading: clamp(displayTitle, 200),
+      subheading: clamp(subheadingText, 260),
+      body: clamp(essay.draft, 6000),
+      quote: clamp(work.wallText || '', 1000),
+      quoteAuthor: clamp(work.wallText ? editorName : editorName, 120),
       imageUrl: work.imageUrl,
       imageUrlLarge: work.imageUrlLarge,
       artworkMeta: artworkMetaPayload(work),
@@ -326,9 +380,9 @@ function composeInitialPages({ title, subtitle, issueNumber, publicationDate, ed
       kicker: 'Exhibition Guestbook',
       heading: 'Visitor Voices',
       subheading: `${comments.length} Recorded Reflections`,
-      body: formatted,
-      quote: comments[0].text.trim(),
-      quoteAuthor: comments[0].author.username,
+      body: clamp(formatted, 6000),
+      quote: clamp(comments[0].text.trim(), 1000),
+      quoteAuthor: clamp(comments[0].author.username, 120),
       styleOverrides: {},
     });
   }
@@ -339,9 +393,12 @@ function composeInitialPages({ title, subtitle, issueNumber, publicationDate, ed
     type: 'colophon',
     layout: 'centered-plate',
     kicker: 'Colophon',
-    heading: title,
-    subheading: `${issueNumber} · ${publicationDate}`,
-    body: `Edited and curated by ${editorName} on Vernissage Editorial Publishing Studio.\n\nMuseum artworks courtesy of The Metropolitan Museum of Art Open Access Collection. All wall notes and essays remain the work of the curator.`,
+    heading: clamp(title, 200),
+    subheading: clamp(`${issueNumber} · ${publicationDate}`, 260),
+    body: clamp(
+      `Edited and curated by ${editorName} on Vernissage Editorial Publishing Studio.\n\nMuseum artworks courtesy of The Metropolitan Museum of Art Open Access Collection. All wall notes and essays remain the work of the curator.`,
+      6000
+    ),
     quote: '',
     quoteAuthor: '',
     styleOverrides: {},
@@ -373,21 +430,25 @@ export async function createPublication(req, res) {
   const exhibition = await Exhibition.findById(exhibitionId).populate('owner', 'username');
   if (!exhibition) throw new ApiError(404, 'NOT_FOUND', 'Exhibition not found.');
 
-  if (exhibition.owner._id.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
+  if (exhibition.owner?._id?.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
     throw new ApiError(403, 'FORBIDDEN', 'You can only create publications from your own exhibitions.');
   }
 
-  const { artworks, comments } = await hydrateExhibitionSources(exhibition);
+  const { artworks, comments } = await hydrateExhibitionSources(exhibition, {
+    withArtContext: true,
+  });
   const existingCount = await Publication.countDocuments({ owner: req.user._id });
   const presets = TEMPLATE_DEFAULTS[template] || TEMPLATE_DEFAULTS['luxury-editorial'];
 
-  const pubTitle = customTitle || exhibition.title;
-  const pubSubtitle =
+  const pubTitle = clamp(customTitle || exhibition.title || 'Untitled Edition', 120);
+  const pubSubtitle = clamp(
     subtitle ||
-    (exhibition.description ? exhibition.description.slice(0, 140) : 'An Exhibition Monograph');
-  const pubIssue = issueNumber || `Issue No. ${String(existingCount + 1).padStart(2, '0')}`;
+      (exhibition.description ? exhibition.description.slice(0, 140) : 'An Exhibition Monograph'),
+    200
+  );
+  const pubIssue = clamp(issueNumber || `Issue No. ${String(existingCount + 1).padStart(2, '0')}`, 40);
   const pubDate = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-  const editorName = req.user.username;
+  const editorName = clamp(req.user.username || 'Curator', 80);
 
   const { pages, coverWork } = composeInitialPages({
     title: pubTitle,
@@ -492,7 +553,7 @@ export async function getPublication(req, res) {
   const response = {
     publication: {
       ...pub.toObject(),
-      owner: { _id: pub.owner._id, username: pub.owner.username },
+      owner: pub.owner ? { _id: pub.owner._id, username: pub.owner.username } : null,
       exhibition: pub.exhibition
         ? { _id: pub.exhibition._id, title: pub.exhibition.title, roomTheme: pub.exhibition.roomTheme }
         : null,
@@ -539,13 +600,13 @@ export async function updatePublication(req, res) {
   }
 
   if (body.typography) {
-    pub.typography = { ...pub.typography.toObject(), ...body.typography };
+    pub.typography = { ...plainSubdoc(pub.typography), ...body.typography };
   }
   if (body.palette) {
-    pub.palette = { ...pub.palette.toObject(), ...body.palette };
+    pub.palette = { ...plainSubdoc(pub.palette), ...body.palette };
   }
   if (body.printSpec) {
-    pub.printSpec = { ...pub.printSpec.toObject(), ...body.printSpec };
+    pub.printSpec = { ...plainSubdoc(pub.printSpec), ...body.printSpec };
   }
 
   if (body.status !== undefined && body.status !== pub.status) {
@@ -582,7 +643,7 @@ export async function assistPublication(req, res) {
   let comments = [];
   if (pub.exhibition) {
     await pub.exhibition.populate('owner', 'username');
-    const hydrated = await hydrateExhibitionSources(pub.exhibition);
+    const hydrated = await hydrateExhibitionSources(pub.exhibition, { withArtContext: true });
     const includedSet = new Set(pub.includedItemKeys || []);
     artworks =
       includedSet.size > 0
@@ -602,4 +663,60 @@ export async function assistPublication(req, res) {
   });
 
   res.json({ mode: req.body.mode, ...result });
+}
+
+// POST /api/publications/:id/recompose
+// Re-fetches rich Met metadata + Wikipedia art-historical summaries and cleanly recomposes all pages.
+export async function recomposePublication(req, res) {
+  const pub = await Publication.findById(req.params.id).populate('exhibition');
+  if (!pub) throw new ApiError(404, 'NOT_FOUND', 'Publication not found.');
+  if (!isOwnerOrAdmin(req.user, pub)) {
+    throw new ApiError(404, 'NOT_FOUND', 'Publication not found.');
+  }
+
+  let artworks = [];
+  let comments = [];
+  if (pub.exhibition) {
+    await pub.exhibition.populate('owner', 'username');
+    const hydrated = await hydrateExhibitionSources(pub.exhibition, { withArtContext: true });
+    const byKey = new Map(hydrated.artworks.map((a) => [a.itemKey, a]));
+    const keys =
+      Array.isArray(req.body?.includedItemKeys) && req.body.includedItemKeys.length > 0
+        ? req.body.includedItemKeys
+        : pub.includedItemKeys?.length > 0
+          ? pub.includedItemKeys
+          : hydrated.artworks.map((a) => a.itemKey);
+
+    artworks = keys.map((k) => byKey.get(k)).filter(Boolean);
+    comments = hydrated.comments;
+    pub.includedItemKeys = artworks.map((a) => a.itemKey);
+  }
+
+  const nextTemplate = req.body?.template || pub.template;
+  const { pages, coverWork } = composeInitialPages({
+    title: pub.title,
+    subtitle: pub.subtitle,
+    issueNumber: pub.issueNumber,
+    publicationDate: pub.publicationDate,
+    editorName: pub.editorName || req.user.username,
+    exhibition: pub.exhibition || { title: pub.title, description: pub.editorNote, roomTheme: 'warm' },
+    artworks,
+    comments,
+    template: nextTemplate,
+  });
+
+  pub.template = nextTemplate;
+  pub.pages = pages;
+  if (coverWork && !pub.coverImageUrl) {
+    pub.coverImageUrl = coverWork.imageUrl;
+    pub.coverImageUrlLarge = coverWork.imageUrlLarge;
+    pub.coverItemKey = coverWork.itemKey;
+  }
+
+  await pub.save();
+  res.json({
+    publication: pub.toObject(),
+    sourceArtworks: artworks,
+    sourceComments: comments,
+  });
 }

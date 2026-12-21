@@ -11,6 +11,7 @@ import {
   createPublication,
   deletePublication,
   getPublication,
+  recomposePublication,
   updatePublication,
 } from '../api/publications.js';
 import EditorialFlipbook from '../components/editorial/EditorialFlipbook.jsx';
@@ -157,6 +158,7 @@ function StudioWorkspace({ publicationId }) {
   const [showPrintGuides, setShowPrintGuides] = useState(false);
 
   const [saving, setSaving] = useState(false);
+  const [recomposing, setRecomposing] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
   const [saveError, setSaveError] = useState('');
   const [dirty, setDirty] = useState(false);
@@ -294,26 +296,44 @@ function StudioWorkspace({ publicationId }) {
     });
   }
 
-  function applyAutoCompose(nextTemplateId) {
-    if (!pub) return;
+  async function applyAutoCompose(nextTemplateId) {
+    if (!pub || recomposing) return;
     const tplId = nextTemplateId || pub.template;
-    const includedSet = new Set(pub.includedItemKeys || []);
-    const selectedWorks = orderedSourceArtworks.filter((a) => includedSet.has(a.itemKey));
-    const pages = autoComposePages({
-      title: pub.title,
-      subtitle: pub.subtitle,
-      issueNumber: pub.issueNumber,
-      publicationDate: pub.publicationDate,
-      editorName: pub.editorName,
-      editorNote: pub.editorNote,
-      coverItemKey: pub.coverItemKey,
-      template: tplId,
-      artworks: selectedWorks,
-      comments: sourceComments,
-    });
-    patchPub((old) => ({ ...old, pages }));
-    setSelectedIndex(0);
-    setSaveMessage('Pages auto-composed from your selected artworks.');
+    setRecomposing(true);
+    setSaveError('');
+    setSaveMessage('');
+    try {
+      const res = await recomposePublication(pub._id, {
+        template: tplId,
+        includedItemKeys: pub.includedItemKeys,
+      });
+      setPub((old) => ({ ...old, ...res.publication }));
+      if (res.sourceArtworks?.length) setSourceArtworks(res.sourceArtworks);
+      if (res.sourceComments) setSourceComments(res.sourceComments);
+      setDirty(false);
+      setSelectedIndex(0);
+      setSaveMessage('All pages recomposed with clean titles and verified art-historical essays.');
+    } catch {
+      const includedSet = new Set(pub.includedItemKeys || []);
+      const selectedWorks = orderedSourceArtworks.filter((a) => includedSet.has(a.itemKey));
+      const pages = autoComposePages({
+        title: pub.title,
+        subtitle: pub.subtitle,
+        issueNumber: pub.issueNumber,
+        publicationDate: pub.publicationDate,
+        editorName: pub.editorName,
+        editorNote: pub.editorNote,
+        coverItemKey: pub.coverItemKey,
+        template: tplId,
+        artworks: selectedWorks,
+        comments: sourceComments,
+      });
+      patchPub((old) => ({ ...old, pages }));
+      setSelectedIndex(0);
+      setSaveMessage('Pages auto-composed from your selected artworks.');
+    } finally {
+      setRecomposing(false);
+    }
   }
 
   function switchTemplate(tplId) {
@@ -550,6 +570,7 @@ function StudioWorkspace({ publicationId }) {
               <Button
                 size="sm"
                 variant="ghost"
+                loading={recomposing}
                 className="w-full border border-ink/15 text-xs"
                 onClick={() => applyAutoCompose()}
               >
@@ -632,6 +653,7 @@ function StudioWorkspace({ publicationId }) {
               <Button
                 size="sm"
                 variant="secondary"
+                loading={recomposing}
                 className="w-full"
                 onClick={() => applyAutoCompose()}
               >

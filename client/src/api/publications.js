@@ -46,3 +46,11 @@ export async function assistPublication(id, { mode, itemKey, tone = 'editorial' 
   });
   return data;
 }
+
+export async function recomposePublication(id, { template, includedItemKeys } = {}) {
+  const { data } = await http.post(`/publications/${id}/recompose`, {
+    ...(template ? { template } : {}),
+    ...(includedItemKeys ? { includedItemKeys } : {}),
+  });
+  return data;
+}

@@ -20,6 +20,7 @@ router.use(auth);
 router.post('/', validate(createPublicationSchema), c.createPublication);
 router.patch('/:id', validate(updatePublicationSchema), c.updatePublication);
 router.delete('/:id', c.deletePublication);
+router.post('/:id/recompose', c.recomposePublication);
 router.post('/:id/assist', validate(assistPublicationSchema), c.assistPublication);
 
 export default router;

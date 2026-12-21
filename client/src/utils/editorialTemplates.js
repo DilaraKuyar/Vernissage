@@ -95,6 +95,7 @@ export const BODY_FONTS = {
 };
 
 export const PAGE_LAYOUT_OPTIONS = [
+  { id: 'monograph-spread', label: 'Monograph Spread (3-Col)' },
   { id: 'asymmetric-left', label: 'Asymmetric Left' },
   { id: 'asymmetric-right', label: 'Asymmetric Right' },
   { id: 'full-bleed', label: 'Full-Bleed Plate' },
@@ -103,6 +104,30 @@ export const PAGE_LAYOUT_OPTIONS = [
   { id: 'editorial-columns', label: 'Editorial Columns' },
   { id: 'avant-collage', label: 'Avant-Garde Offset' },
 ];
+
+export function splitEditorialTitle(rawTitle = '') {
+  const clean = String(rawTitle || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return { displayTitle: 'Untitled', seriesLine: '' };
+
+  let main = clean;
+  let seriesLine = '';
+
+  const seriesMatch = /,\s*(from (?:the )?series\b.*)$/i.exec(main);
+  if (seriesMatch) {
+    main = main.slice(0, seriesMatch.index).trim();
+    seriesLine = seriesMatch[1]
+      .replace(/\s*\([^)]*\)\s*/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (seriesLine) {
+      seriesLine = seriesLine.charAt(0).toUpperCase() + seriesLine.slice(1);
+    }
+  }
+
+  const stripped = main.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+  const displayTitle = stripped.length >= 3 ? stripped : main;
+  return { displayTitle, seriesLine };
+}
 
 export const PAGE_TYPE_LABELS = {
   cover: 'Cover',
@@ -190,10 +215,10 @@ export function autoComposePages({
 
   const tocLines = [
     '01 · Editor’s Foreword',
-    ...artworks.map(
-      (a, idx) =>
-        `${String(idx + 2).padStart(2, '0')} · Plate ${romanNumeral(idx + 1)} — ${a.title || 'Untitled'}`
-    ),
+    ...artworks.map((a, idx) => {
+      const { displayTitle } = splitEditorialTitle(a.title);
+      return `${String(idx + 2).padStart(2, '0')} · Plate ${romanNumeral(idx + 1)} — ${displayTitle}`;
+    }),
     ...(comments.length > 0
       ? [`${String(artworks.length + 2).padStart(2, '0')} · Visitor Voices`]
       : []),
@@ -237,16 +262,18 @@ export function autoComposePages({
     const canPair = next && i > 0 && i % 3 === 1 && !work.wallText && !next.wallText;
 
     if (canPair) {
+      const w1 = splitEditorialTitle(work.title);
+      const w2 = splitEditorialTitle(next.title);
       pages.push({
         id: `page-diptych-${plateNum}`,
         type: 'diptych',
         layout: 'split-50',
         kicker: `Plates ${romanNumeral(plateNum)} & ${romanNumeral(plateNum + 1)}`,
-        heading: `${work.title} / ${next.title}`,
+        heading: `${w1.displayTitle} / ${w2.displayTitle}`,
         subheading: [work.artist, next.artist].filter(Boolean).join(' · '),
         body: [
-          work.medium && `${work.title}: ${work.medium}${work.date ? ` (${work.date})` : ''}.`,
-          next.medium && `${next.title}: ${next.medium}${next.date ? ` (${next.date})` : ''}.`,
+          work.medium && `${w1.displayTitle}: ${work.medium}${work.date ? ` (${work.date})` : ''}.`,
+          next.medium && `${w2.displayTitle}: ${next.medium}${next.date ? ` (${next.date})` : ''}.`,
         ]
           .filter(Boolean)
           .join('\n\n'),
@@ -263,30 +290,48 @@ export function autoComposePages({
       continue;
     }
 
-    const metaParts = [work.artist, work.date, work.medium, work.culture, work.department].filter(
-      Boolean
-    );
+    const { displayTitle, seriesLine } = splitEditorialTitle(work.title);
     const bodyLines = [];
-    if (metaParts.length > 0) bodyLines.push(`${work.title} — ${metaParts.join(' · ')}.`);
+    if (work.workSummary) bodyLines.push(work.workSummary);
+    if (work.artistSummary) bodyLines.push(work.artistSummary);
+    if (bodyLines.length === 0) {
+      if (work.period) {
+        bodyLines.push(
+          `Created during the ${work.period}${work.culture ? ` in ${work.culture}` : ''}, the composition reflects the visual vocabulary of its era.`
+        );
+      } else if (work.artistBio) {
+        bodyLines.push(
+          `${work.artist || 'The artist'} (${work.artistBio}) shaped a body of work whose sensibility anchors this plate.`
+        );
+      } else {
+        const era = [work.culture, work.date].filter(Boolean).join(', ');
+        bodyLines.push(
+          `${work.artist ? `Attributed to ${work.artist}` : 'Created by an unattributed maker'}${era ? ` (${era})` : ''}, this plate holds a quiet focal pause within the exhibition sequence.`
+        );
+      }
+    }
     if (work.wallText?.trim()) bodyLines.push(work.wallText.trim());
 
-    const isFull = plateNum % 3 === 0 && !work.wallText;
+    const isMonograph = plateNum === 1;
+    const isFull = !isMonograph && plateNum % 3 === 0 && !work.wallText;
     pages.push({
       id: `page-plate-${plateNum}`,
       type: isFull ? 'plate-full' : 'plate-editorial',
-      layout: isFull
-        ? 'full-bleed'
-        : isAvant && plateNum % 2 === 0
-          ? 'avant-collage'
-          : plateNum % 2 === 1
-            ? 'asymmetric-left'
-            : 'asymmetric-right',
+      layout: isMonograph
+        ? 'monograph-spread'
+        : isFull
+          ? 'full-bleed'
+          : isAvant && plateNum % 2 === 0
+            ? 'avant-collage'
+            : plateNum % 2 === 1
+              ? 'asymmetric-left'
+              : 'asymmetric-right',
       kicker: isCatalogue ? `Cat. ${String(plateNum).padStart(2, '0')}` : `Plate ${romanNumeral(plateNum)}`,
-      heading: work.title || 'Untitled',
-      subheading: [work.artist, work.date].filter(Boolean).join(' · '),
+      heading: displayTitle,
+      subheading: [work.artist, work.date, seriesLine].filter(Boolean).join(' · '),
       body: bodyLines.join('\n\n'),
       quote: work.wallText?.trim() || '',
-      quoteAuthor: work.wallText?.trim() ? editorName || '' : '',
+      quoteAuthor: editorName || '',
       imageUrl: work.imageUrl || '',
       imageUrlLarge: work.imageUrlLarge || '',
       artworkMeta: artworkMeta(work),

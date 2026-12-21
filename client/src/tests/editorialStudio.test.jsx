@@ -9,6 +9,7 @@ import {
 import {
   EDITORIAL_TEMPLATES,
   autoComposePages,
+  splitEditorialTitle,
 } from '../utils/editorialTemplates.js';
 
 const artworks = [
@@ -65,9 +66,16 @@ describe('Editorial templates & autoComposePages', () => {
       expect(pages[0].type).toBe('cover');
       expect(pages.some((p) => p.type === 'toc')).toBe(true);
       expect(pages.some((p) => p.type === 'foreword')).toBe(true);
+      expect(pages.some((p) => p.layout === 'monograph-spread')).toBe(true);
       expect(pages.some((p) => p.type === 'voices')).toBe(true);
       expect(pages[pages.length - 1].type).toBe('colophon');
     }
+
+    const parsed = splitEditorialTitle(
+      'Storm below Mount Fuji (Sanka no haku u), from the series Thirty-six Views of Mount Fuji (Fugaku sanjūrokkei)'
+    );
+    expect(parsed.displayTitle).toBe('Storm below Mount Fuji');
+    expect(parsed.seriesLine).toBe('From the series Thirty-six Views of Mount Fuji');
   });
 });
 
@@ -98,6 +106,10 @@ describe('EditorialFlipbook', () => {
     );
 
     expect(screen.getByText(/Page 1 \(Cover\)/i)).toBeInTheDocument();
+    const soundBtn = screen.getByRole('button', { name: /Page sound: On/i });
+    fireEvent.click(soundBtn);
+    expect(screen.getByRole('button', { name: /Page sound: Off/i })).toBeInTheDocument();
+
     const nextBtn = screen.getByRole('button', { name: 'Next →' });
     expect(nextBtn).not.toBeDisabled();
     fireEvent.click(nextBtn);

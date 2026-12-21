@@ -23,6 +23,7 @@ export const PAGE_TYPES = [
 ];
 
 export const PAGE_LAYOUTS = [
+  'monograph-spread',
   'asymmetric-left',
   'asymmetric-right',
   'full-bleed',

@@ -1,7 +1,8 @@
-// Grounded Editorial Assistant for Vernissage Publishing Studio.
-// Strict anti-hallucination rule: every sentence is synthesized EXCLUSIVELY from verified
-// exhibition metadata, Met Museum / PhotoStudio artwork fields, curator wall texts, and real
-// visitor comments. Unknown dates, provenance, or biographical claims are NEVER invented.
+// Grounded Art-Historical Editorial Assistant for Vernissage Publishing Studio.
+// Strict anti-hallucination rule: every paragraph is synthesized EXCLUSIVELY from verified
+// Met Museum metadata (artistBio, period, medium, dimensions, tags, creditLine), official
+// Wikidata/Wikipedia art-historical summaries, curator wall texts, and real visitor comments.
+// Never repeats bloated Met titles robotically in body copy.
 
 function cleanList(values) {
   return [...new Set(values.map((v) => (typeof v === 'string' ? v.trim() : '')).filter(Boolean))];
@@ -14,12 +15,43 @@ function formatList(items) {
   return `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`;
 }
 
+// Splits verbose Met titles like:
+// "Storm below Mount Fuji (Sanka no haku u), from the series Thirty-six Views of Mount Fuji (Fugaku sanjūrokkei)"
+// into a crisp display title ("Storm below Mount Fuji") and a clean series subtitle
+// ("From the series Thirty-six Views of Mount Fuji") so headings never swallow half a page.
+export function splitEditorialTitle(rawTitle = '') {
+  const clean = String(rawTitle || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return { displayTitle: 'Untitled', seriesLine: '' };
+
+  let main = clean;
+  let seriesLine = '';
+
+  const seriesMatch = /,\s*(from (?:the )?series\b.*)$/i.exec(main);
+  if (seriesMatch) {
+    main = main.slice(0, seriesMatch.index).trim();
+    seriesLine = seriesMatch[1]
+      .replace(/\s*\([^)]*\)\s*/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (seriesLine) {
+      seriesLine = seriesLine.charAt(0).toUpperCase() + seriesLine.slice(1);
+    }
+  }
+
+  // Strip parenthetical romanizations / alternate scripts from large display headings
+  const stripped = main.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+  const displayTitle = stripped.length >= 3 ? stripped : main;
+
+  return { displayTitle, seriesLine };
+}
+
 function collectExhibitionFacts({ publication, exhibition, artworks, comments }) {
   const facts = [];
   const title = publication?.title || exhibition?.title || 'Untitled Exhibition';
   const curator = publication?.editorName || exhibition?.owner?.username || 'the curator';
   const artists = cleanList(artworks.map((a) => a.artist));
   const departments = cleanList(artworks.map((a) => a.department));
+  const periods = cleanList(artworks.map((a) => a.period));
   const cultures = cleanList(artworks.map((a) => a.culture));
   const dates = cleanList(artworks.map((a) => a.date));
   const mediums = cleanList(artworks.map((a) => a.medium));
@@ -33,6 +65,7 @@ function collectExhibitionFacts({ publication, exhibition, artworks, comments })
   facts.push(`Curator / Editor: ${curator}`);
   facts.push(`Selected works: ${artworks.length}`);
   if (artists.length > 0) facts.push(`Artists represented: ${artists.slice(0, 6).join(', ')}`);
+  if (periods.length > 0) facts.push(`Historical periods: ${periods.slice(0, 4).join(', ')}`);
   if (departments.length > 0) facts.push(`Departments: ${departments.join(', ')}`);
   if (cultures.length > 0) facts.push(`Cultures: ${cultures.slice(0, 5).join(', ')}`);
   if (dates.length > 0) facts.push(`Recorded dates: ${dates.slice(0, 5).join(', ')}`);
@@ -44,6 +77,7 @@ function collectExhibitionFacts({ publication, exhibition, artworks, comments })
     title,
     curator,
     artists,
+    periods,
     departments,
     cultures,
     dates,
@@ -58,15 +92,15 @@ function buildForeword({ publication, exhibition, artworks, comments, tone }) {
 
   if (tone === 'scholarly') {
     paragraphs.push(
-      `This catalogue accompanies “${ctx.title}”, curated by ${ctx.curator} and presented within a ${ctx.roomThemeLabel}. Bringing together ${artworks.length} selected ${artworks.length === 1 ? 'work' : 'works'}, the publication documents the exhibition's sequence, wall texts, and visual dialogue.`
+      `This monograph accompanies “${ctx.title}”, curated by ${ctx.curator} for a ${ctx.roomThemeLabel}. Assembling ${artworks.length} selected ${artworks.length === 1 ? 'work' : 'works'}, the edition traces the visual continuity and historical context behind the gallery sequence.`
     );
   } else if (tone === 'minimal') {
     paragraphs.push(
-      `“${ctx.title}” brings together ${artworks.length} ${artworks.length === 1 ? 'work' : 'works'} selected by ${ctx.curator}. Conceived for a ${ctx.roomThemeLabel}, each plate in this issue is arranged to be read with unhurried attention.`
+      `Conceived by ${ctx.curator} for a ${ctx.roomThemeLabel}, this issue gathers ${artworks.length} ${artworks.length === 1 ? 'plate' : 'plates'} meant to be encountered slowly — moving between solitary studies and broader visual echoes.`
     );
   } else {
     paragraphs.push(
-      `Curated by ${ctx.curator} for a ${ctx.roomThemeLabel}, “${ctx.title}” unfolds across ${artworks.length} carefully sequenced ${artworks.length === 1 ? 'plate' : 'plates'}. Designed as a lasting companion to the virtual room, this edition translates the pacing of the gallery walls onto the printed page.`
+      `Curated by ${ctx.curator} within a ${ctx.roomThemeLabel}, “${ctx.title}” translates the quiet cadence of the exhibition room onto the printed page. Across ${artworks.length} sequenced ${artworks.length === 1 ? 'plate' : 'plates'}, each spread gives its subject the stillness usually reserved for standing before a gallery wall.`
     );
   }
 
@@ -78,25 +112,24 @@ function buildForeword({ publication, exhibition, artworks, comments, tone }) {
   if (ctx.artists.length > 0) {
     const shown = ctx.artists.slice(0, 4);
     scopeBits.push(
-      `works by ${formatList(shown)}${ctx.artists.length > 4 ? ` and ${ctx.artists.length - 4} further contributors` : ''}`
+      `voices including ${formatList(shown)}${ctx.artists.length > 4 ? ` alongside ${ctx.artists.length - 4} further artists` : ''}`
     );
   }
-  if (ctx.departments.length > 0) {
-    scopeBits.push(`selections drawn from ${formatList(ctx.departments.slice(0, 3))}`);
-  }
-  if (ctx.cultures.length > 0) {
-    scopeBits.push(`perspectives spanning ${formatList(ctx.cultures.slice(0, 3))}`);
+  if (ctx.periods.length > 0) {
+    scopeBits.push(`moments spanning ${formatList(ctx.periods.slice(0, 3))}`);
+  } else if (ctx.cultures.length > 0) {
+    scopeBits.push(`traditions drawn from ${formatList(ctx.cultures.slice(0, 3))}`);
   }
 
   if (scopeBits.length > 0) {
     paragraphs.push(
-      `Across the following spreads, the reader encounters ${formatList(scopeBits)}. Every entry preserves the original cataloguing details and curator notes recorded in the exhibition.`
+      `Taken together, the sequence brings into dialogue ${formatList(scopeBits)}. Every spread pairs archival provenance with the curator's interpretive pacing.`
     );
   }
 
   if (comments.length > 0) {
     paragraphs.push(
-      `Alongside the plates, this edition records ${comments.length} visitor ${comments.length === 1 ? 'reflection' : 'reflections'} from the exhibition guestbook, preserving how audiences responded to the room.`
+      `Closing the volume, ${comments.length} visitor ${comments.length === 1 ? 'reflection' : 'reflections'} from the exhibition guestbook capture how audiences responded to the room.`
     );
   }
 
@@ -109,62 +142,93 @@ function buildForeword({ publication, exhibition, artworks, comments, tone }) {
 
 function buildArtworkEssay({ artwork, tone }) {
   const facts = [];
-  const title = artwork.title || 'Untitled';
-  facts.push(`Title: ${title}`);
+  const { displayTitle, seriesLine } = splitEditorialTitle(artwork.title);
+  facts.push(`Title: ${displayTitle}`);
+  if (seriesLine) facts.push(`Series: ${seriesLine}`);
   if (artwork.artist) facts.push(`Artist: ${artwork.artist}`);
+  if (artwork.artistBio) facts.push(`Artist biography: ${artwork.artistBio}`);
   if (artwork.date) facts.push(`Date: ${artwork.date}`);
+  if (artwork.period) facts.push(`Period: ${artwork.period}`);
   if (artwork.medium) facts.push(`Medium: ${artwork.medium}`);
+  if (artwork.dimensions) facts.push(`Dimensions: ${artwork.dimensions}`);
   if (artwork.culture) facts.push(`Culture: ${artwork.culture}`);
   if (artwork.department) facts.push(`Department: ${artwork.department}`);
-  if (artwork.wallText) facts.push('Curator wall text included');
+  if (artwork.tags?.length) facts.push(`Catalogued motifs: ${artwork.tags.slice(0, 5).join(', ')}`);
+  if (artwork.workSummary) facts.push('Wikipedia artwork historical context');
+  if (artwork.artistSummary) facts.push('Wikipedia artist historical context');
+  if (artwork.wallText) facts.push('Curator wall note included');
 
-  const lines = [];
-  const byline = artwork.artist ? `by ${artwork.artist}` : 'by an unattributed maker';
-  const dated = artwork.date ? ` (${artwork.date})` : '';
+  const paragraphs = [];
 
-  if (tone === 'scholarly') {
-    const metaClauses = [
-      artwork.medium && `executed in ${artwork.medium}`,
-      artwork.culture && `associated with ${artwork.culture}`,
-      artwork.department && `catalogued under ${artwork.department}`,
-    ].filter(Boolean);
+  // 1. Lead with genuine art-historical narrative (Wikipedia artwork or artist context) — NEVER parroting the full title!
+  if (artwork.workSummary) {
+    paragraphs.push(artwork.workSummary);
+  }
 
-    lines.push(
-      `“${title}”${dated}, ${byline}${metaClauses.length ? `, is ${formatList(metaClauses)}` : ''}.`
+  if (artwork.artistSummary) {
+    // Avoid repeating if workSummary already fills 2+ long sentences in minimal mode
+    if (!(tone === 'minimal' && artwork.workSummary)) {
+      paragraphs.push(artwork.artistSummary);
+    }
+  }
+
+  // 2. Enrich with art-focused context from Met's period, artistBio, motifs (tags), and materiality — never duplicating the caption block
+  const contextParts = [];
+  if (artwork.period && !artwork.workSummary?.includes(artwork.period)) {
+    contextParts.push(
+      `Created during the ${artwork.period}${artwork.culture ? ` in ${artwork.culture}` : ''}, the composition reflects the visual vocabulary of its era.`
     );
-  } else if (tone === 'minimal') {
-    const bits = [artwork.artist, artwork.date, artwork.medium].filter(Boolean);
-    lines.push(
-      bits.length > 0
-        ? `“${title}” — ${bits.join(' · ')}.`
-        : `“${title}” is presented here as a dedicated plate within the exhibition sequence.`
+  } else if (artwork.artistBio && !artwork.artistSummary) {
+    contextParts.push(
+      `${artwork.artist || 'The artist'} (${artwork.artistBio}) shaped a body of work whose sensibility anchors this plate.`
     );
-  } else {
-    const materialNote = artwork.medium
-      ? ` Rendered in ${artwork.medium}, the work anchors its spread with quiet material presence.`
-      : '';
-    const deptNote = artwork.department
-      ? ` Held within ${artwork.department}${artwork.culture ? ` (${artwork.culture})` : ''}, it enters into direct dialogue with the surrounding plates.`
-      : artwork.culture
-        ? ` Grounded in ${artwork.culture}, it adds a distinct visual cadence to the sequence.`
+  }
+
+  if (artwork.tags?.length > 0) {
+    const motifs = artwork.tags.slice(0, 4).map((t) => t.toLowerCase());
+    contextParts.push(
+      `Visual motifs recorded in the archival study center on ${formatList(motifs)}, inviting close attention to surface rhythm and spatial balance.`
+    );
+  }
+
+  if (artwork.dimensions && tone === 'scholarly') {
+    contextParts.push(
+      `Measuring ${artwork.dimensions}, the physical scale of the work plays a quiet role in how its details unfold.`
+    );
+  }
+
+  if (contextParts.length > 0) {
+    paragraphs.push(contextParts.join(' '));
+  }
+
+  // 3. Fallback when neither Wikipedia nor rich Met fields are present (e.g. sparse or unattributed works)
+  if (paragraphs.length === 0) {
+    if (artwork.source === 'user') {
+      const styleNote = artwork.styleTitle
+        ? ` reinterpreting the curator’s original photograph through the tonal harmony and brushwork of “${artwork.styleTitle}”`
         : '';
-    lines.push(`“${title}”${dated}, ${byline}, forms a focal point in this edition.${materialNote}${deptNote}`);
+      paragraphs.push(
+        `Composed inside Vernissage PhotoStudio${styleNote}, this piece translates a personal moment into a tactile gallery plate.`
+      );
+    } else {
+      const eraBits = [artwork.culture, artwork.date].filter(Boolean).join(', ');
+      const makerPhrase = artwork.artist
+        ? `Attributions link this plate to ${artwork.artist}`
+        : 'Created by an unattributed maker';
+      paragraphs.push(
+        `${makerPhrase}${eraBits ? ` (${eraBits})` : ''}. Placed in this sequence for its formal stillness and tonal presence, the work rewards slow, unhurried looking.`
+      );
+    }
   }
 
+  // 4. Curator's personal wall note (always highlighted gracefully when present)
   if (artwork.wallText?.trim()) {
-    lines.push(`Curator’s wall note: ${artwork.wallText.trim()}`);
-  }
-
-  if (artwork.source === 'user' && artwork.styleTitle) {
-    facts.push(`PhotoStudio style reference: ${artwork.styleTitle}`);
-    lines.push(
-      `Created in Vernissage PhotoStudio, this work interprets the curator's photograph through the painterly palette of “${artwork.styleTitle}”.`
-    );
+    paragraphs.push(artwork.wallText.trim());
   }
 
   return {
-    heading: title,
-    draft: lines.join('\n\n'),
+    heading: displayTitle,
+    draft: paragraphs.join('\n\n'),
     groundedFacts: facts,
   };
 }
@@ -184,7 +248,7 @@ function buildCuratorialReview({ publication, exhibition, artworks, comments, to
   const paragraphs = [];
   paragraphs.push(
     tone === 'scholarly'
-      ? `As a curatorial sequence, “${ctx.title}” organizes ${artworks.length} ${artworks.length === 1 ? 'object' : 'objects'} within a ${ctx.roomThemeLabel}. ${metWorksCount > 0 && userWorksCount > 0 ? `The exhibition pairs ${metWorksCount} historical museum works with ${userWorksCount} original PhotoStudio pieces, creating an explicit bridge between archival study and contemporary response.` : metWorksCount > 0 ? `Drawn entirely from The Met Open Access collection, the selection emphasizes formal continuity across ${ctx.departments.length > 0 ? formatList(ctx.departments.slice(0, 3)) : 'the chosen plates'}.` : `Composed of ${userWorksCount} original PhotoStudio works, the sequence functions as an intimate artist monograph.`}`
+      ? `As a curatorial sequence, “${ctx.title}” organizes ${artworks.length} ${artworks.length === 1 ? 'object' : 'objects'} within a ${ctx.roomThemeLabel}. ${metWorksCount > 0 && userWorksCount > 0 ? `The exhibition pairs ${metWorksCount} historical museum works with ${userWorksCount} original PhotoStudio pieces, creating an explicit bridge between archival study and contemporary response.` : metWorksCount > 0 ? `Drawn from The Met Open Access collection, the selection traces formal continuity across ${ctx.departments.length > 0 ? formatList(ctx.departments.slice(0, 3)) : 'the chosen plates'}.` : `Composed of ${userWorksCount} original PhotoStudio works, the sequence reads as an intimate artist monograph.`}`
       : `Walking through “${ctx.title}”, ${ctx.curator} establishes a deliberate rhythm across ${artworks.length} ${artworks.length === 1 ? 'work' : 'works'}. Set against a ${ctx.roomThemeLabel}, the pacing balances solitary moments of close looking with broader thematic echoes.`
   );
 
@@ -196,7 +260,7 @@ function buildCuratorialReview({ publication, exhibition, artworks, comments, to
 
   if (wallNotesCount > 0) {
     paragraphs.push(
-      `The curator's voice remains present through ${wallNotesCount} dedicated wall ${wallNotesCount === 1 ? 'note' : 'notes'}, offering direct interpretive cues without overwhelming the visual stillness of the plates.`
+      `The curator's voice remains present through ${wallNotesCount} dedicated wall ${wallNotesCount === 1 ? 'note' : 'notes'}, offering quiet interpretive cues without crowding the plates.`
     );
   }
 

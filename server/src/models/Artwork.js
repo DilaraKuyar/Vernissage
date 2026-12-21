@@ -7,18 +7,36 @@
 import mongoose from 'mongoose';
 import { stripHtml } from '../utils/text.js';
 
-const TEXT_FIELDS = ['title', 'artist', 'date', 'medium', 'department', 'culture'];
+const TEXT_FIELDS = [
+  'title',
+  'artist',
+  'artistBio',
+  'date',
+  'period',
+  'medium',
+  'dimensions',
+  'department',
+  'culture',
+  'creditLine',
+];
 
 const artworkSchema = new mongoose.Schema(
   {
     metObjectId: { type: Number, required: true, unique: true, index: true },
     title: { type: String, default: 'Untitled', get: stripHtml },
     artist: { type: String, default: '', get: stripHtml },
+    artistBio: { type: String, default: '', get: stripHtml },
     date: { type: String, default: '', get: stripHtml },
+    period: { type: String, default: '', get: stripHtml },
     medium: { type: String, default: '', get: stripHtml },
+    dimensions: { type: String, default: '', get: stripHtml },
     department: { type: String, default: '', get: stripHtml },
     departmentId: { type: Number, default: null },
     culture: { type: String, default: '', get: stripHtml },
+    creditLine: { type: String, default: '', get: stripHtml },
+    tags: { type: [String], default: [] },
+    artistWikidataUrl: { type: String, default: '' },
+    objectWikidataUrl: { type: String, default: '' },
     imageSmall: {
       type: String,
       default: '',
@@ -30,6 +48,7 @@ const artworkSchema = new mongoose.Schema(
     objectURL: { type: String, default: '' },
     isPublicDomain: { type: Boolean, required: true },
     fetchedAt: { type: Date, default: Date.now },
+    enrichedAt: { type: Date, default: null },
     usable: { type: Boolean, default: true },
   },
   { timestamps: true }

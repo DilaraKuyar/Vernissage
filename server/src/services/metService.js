@@ -145,22 +145,53 @@ export async function getDepartments() {
 // ---------- One artwork ----------
 
 function toArtwork(raw) {
+  const tags = Array.isArray(raw.tags)
+    ? raw.tags
+        .map((t) => stripHtml(t?.term || ''))
+        .filter(Boolean)
+        .slice(0, 8)
+    : [];
   return {
     metObjectId: raw.objectID,
     title: stripHtml(raw.title || '') || 'Untitled',
     artist: stripHtml(raw.artistDisplayName || ''),
+    artistBio: stripHtml(raw.artistDisplayBio || ''),
     date: stripHtml(raw.objectDate || ''),
+    period: stripHtml(raw.period || ''),
     medium: stripHtml(raw.medium || ''),
+    dimensions: stripHtml(raw.dimensions || ''),
     department: stripHtml(raw.department || ''),
     departmentId: null,
     culture: stripHtml(raw.culture || ''),
+    creditLine: stripHtml(raw.creditLine || ''),
+    tags,
+    artistWikidataUrl: raw.artistWikidata_URL || '',
+    objectWikidataUrl: raw.objectWikidata_URL || '',
     imageSmall: raw.primaryImageSmall || '',
     imageLarge: raw.primaryImage || raw.primaryImageSmall || '',
     objectURL: raw.objectURL || '',
     isPublicDomain: Boolean(raw.isPublicDomain),
     fetchedAt: new Date(),
+    enrichedAt: new Date(),
     usable: true,
   };
+}
+
+// Lazily upgrades legacy cached Met artworks that were stored before rich editorial fields existed.
+// Never throws if the Met API is rate-limiting or unavailable.
+export async function enrichCachedArtwork(artwork) {
+  if (!artwork || artwork.enrichedAt || !artwork.metObjectId) return artwork;
+  try {
+    const raw = await fetchJson(`${BASE_URL}/v1/objects/${artwork.metObjectId}`);
+    if (!isUsable(raw)) return artwork;
+    return await Artwork.findOneAndUpdate(
+      { metObjectId: artwork.metObjectId },
+      toArtwork(raw),
+      { returnDocument: 'after' }
+    );
+  } catch {
+    return artwork;
+  }
 }
 
 function isUsable(raw) {
