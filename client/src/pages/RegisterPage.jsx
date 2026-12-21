@@ -1,6 +1,6 @@
 // Sign up page (/register): username, email and password; the server's field errors show under each field.
 import { useState } from 'react';
-import { Link, Navigate, useLocation } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { getApiError } from '../api/http.js';
 import { SessionCheck } from '../components/layout/ProtectedRoute.jsx';
 import Button from '../components/ui/Button.jsx';
@@ -26,6 +26,7 @@ export default function RegisterPage() {
   useDocumentTitle('Create an account');
   const { user, loading, register } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const [form, setForm] = useState({ username: '', email: '', password: '' });
   const [fieldErrors, setFieldErrors] = useState({});
   const [formError, setFormError] = useState('');
@@ -46,7 +47,19 @@ export default function RegisterPage() {
     setFormError('');
     setFieldErrors({});
     try {
-      await register(form);
+      const result = await register(form);
+      if (result?.requiresVerification) {
+        navigate('/verify-email', {
+          replace: true,
+          state: {
+            email: result.email || form.email.trim().toLowerCase(),
+            devCode: result.devCode || '',
+            notice: result.message || '',
+            from: location.state?.from,
+          },
+        });
+        return;
+      }
       // Success: the new user is logged in and the <Navigate> above takes over
     } catch (err) {
       const apiError = getApiError(err);

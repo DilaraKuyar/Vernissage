@@ -6,6 +6,7 @@ import morgan from 'morgan';
 import { env } from './config/env.js';
 import { ApiError } from './utils/ApiError.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { apiWriteLimiter } from './middleware/rateLimiters.js';
 import adminRoutes from './routes/admin.js';
 import authRoutes from './routes/auth.js';
 import collectionRoutes from './routes/collection.js';
@@ -39,6 +40,7 @@ app.use(
 
 if (env.nodeEnv !== 'test') app.use(morgan('dev'));
 app.use(express.json({ limit: '100kb' }));
+app.use('/api', apiWriteLimiter);
 
 // Health check endpoint for Render deploy and waking up the server
 app.get('/api/health', (req, res) => {

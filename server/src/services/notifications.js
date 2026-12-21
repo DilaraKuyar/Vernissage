@@ -1,8 +1,24 @@
 // Notification helpers: safely create notifications, fan out new-exhibition alerts to followers,
 // and format populated notifications into a consistent client payload.
+import { DATA_LIMITS } from '../config/limits.js';
 import { Follow } from '../models/Follow.js';
 import { Notification } from '../models/Notification.js';
 import { User, avatarUrlOf, normalizeSettings } from '../models/User.js';
+
+const DEDUP_TYPES = new Set(['follow', 'exhibition_like', 'collection_like']);
+
+async function trimExcessNotifications(recipientId) {
+  const count = await Notification.countDocuments({ recipient: recipientId });
+  if (count <= DATA_LIMITS.maxNotificationsPerUser) return;
+  const excess = await Notification.find({ recipient: recipientId })
+    .sort({ createdAt: -1 })
+    .skip(DATA_LIMITS.maxNotificationsPerUser)
+    .select('_id')
+    .lean();
+  if (excess.length > 0) {
+    await Notification.deleteMany({ _id: { $in: excess.map((d) => d._id) } });
+  }
+}
 
 const PREF_KEY_BY_TYPE = {
   follow: 'follow',
@@ -102,14 +118,34 @@ export async function createNotification({
     if (!recipientDoc || recipientDoc.isActive === false) return null;
     if (!isNotificationEnabled(recipientDoc.settings, type)) return null;
 
-    return await Notification.create({
+    const exhibitionId = exhibition ? idStr(exhibition) : null;
+    const collectionId = collection ? idStr(collection) : null;
+
+    // Prevent follow/unfollow and like/unlike toggle loops from spamming notifications
+    if (DEDUP_TYPES.has(type)) {
+      const since = new Date(Date.now() - DATA_LIMITS.notificationDedupWindowMs);
+      const duplicate = await Notification.exists({
+        recipient: recipientId,
+        actor: actorId,
+        type,
+        exhibition: exhibitionId,
+        userCollection: collectionId,
+        createdAt: { $gte: since },
+      });
+      if (duplicate) return null;
+    }
+
+    const created = await Notification.create({
       recipient: recipientId,
       actor: actorId,
       type,
-      exhibition: exhibition ? idStr(exhibition) : null,
-      userCollection: collection ? idStr(collection) : null,
+      exhibition: exhibitionId,
+      userCollection: collectionId,
       message: typeof message === 'string' ? message.trim().slice(0, 240) : '',
     });
+
+    await trimExcessNotifications(recipientId);
+    return created;
   } catch (err) {
     console.error('Notification creation failed:', err.message);
     return null;

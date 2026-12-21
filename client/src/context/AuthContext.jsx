@@ -95,7 +95,18 @@ export function AuthProvider({ children }) {
   );
 
   const register = useCallback(
-    async (fields) => saveSession(await authApi.register(fields)),
+    async (fields) => {
+      const result = await authApi.register(fields);
+      if (result?.token && result?.user) {
+        return saveSession(result);
+      }
+      return result;
+    },
+    [saveSession]
+  );
+
+  const verifyEmail = useCallback(
+    async (payload) => saveSession(await authApi.verifyEmail(payload)),
     [saveSession]
   );
 
@@ -108,8 +119,8 @@ export function AuthProvider({ children }) {
   const updateUser = useCallback((changed) => setUser(changed), []);
 
   const value = useMemo(
-    () => ({ user, loading, login, register, logout, updateUser }),
-    [user, loading, login, register, logout, updateUser]
+    () => ({ user, loading, login, register, verifyEmail, logout, updateUser }),
+    [user, loading, login, register, verifyEmail, logout, updateUser]
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;

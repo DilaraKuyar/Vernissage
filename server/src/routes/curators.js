@@ -7,6 +7,7 @@
 import { Router } from 'express';
 import * as c from '../controllers/curators.js';
 import { auth, optionalAuth } from '../middleware/auth.js';
+import { socialActionLimiter } from '../middleware/rateLimiters.js';
 import { validate } from '../middleware/validate.js';
 import { curatorParamsSchema, curatorQuerySchema } from '../validators/curators.js';
 
@@ -20,8 +21,20 @@ router.get(
   c.getCurator
 );
 
-router.post('/:username/follow', auth, validate(curatorParamsSchema, 'params'), c.followCurator);
-router.delete('/:username/follow', auth, validate(curatorParamsSchema, 'params'), c.unfollowCurator);
+router.post(
+  '/:username/follow',
+  auth,
+  socialActionLimiter,
+  validate(curatorParamsSchema, 'params'),
+  c.followCurator
+);
+router.delete(
+  '/:username/follow',
+  auth,
+  socialActionLimiter,
+  validate(curatorParamsSchema, 'params'),
+  c.unfollowCurator
+);
 router.get(
   '/:username/followers',
   optionalAuth,

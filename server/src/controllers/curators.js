@@ -1,5 +1,6 @@
 // Public curator page: who the curator is, follower/following counts, and their published public
 // exhibitions. Enforces profile visibility, follow permissions, and account activation state.
+import { DATA_LIMITS } from '../config/limits.js';
 import { Exhibition, PUBLIC_VISIBILITY_FILTER } from '../models/Exhibition.js';
 import { Follow } from '../models/Follow.js';
 import { User, avatarUrlOf, normalizeSettings } from '../models/User.js';
@@ -109,6 +110,18 @@ export async function followCurator(req, res) {
   }
   if (!settings.allowFollows) {
     throw new ApiError(403, 'FORBIDDEN', 'This curator is not accepting new followers');
+  }
+
+  const alreadyFollowing = await Follow.exists({ follower: req.user._id, following: target._id });
+  if (!alreadyFollowing) {
+    const followingCount = await Follow.countDocuments({ follower: req.user._id });
+    if (followingCount >= DATA_LIMITS.maxFollowingPerUser) {
+      throw new ApiError(
+        400,
+        'LIMIT_REACHED',
+        `You can follow at most ${DATA_LIMITS.maxFollowingPerUser} curators.`
+      );
+    }
   }
 
   let created = false;

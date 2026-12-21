@@ -3,6 +3,7 @@
 // reactions are deleted too. When an artwork is removed from an exhibition, its reactions are deleted.
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
+import { DATA_LIMITS } from '../config/limits.js';
 import { Comment } from '../models/Comment.js';
 import {
   Exhibition,
@@ -348,6 +349,15 @@ export async function getExhibition(req, res) {
 
 // POST /api/exhibitions  -> always created as a draft
 export async function createExhibition(req, res) {
+  const ownCount = await Exhibition.countDocuments({ owner: req.user._id });
+  if (ownCount >= DATA_LIMITS.maxExhibitionsPerUser) {
+    throw new ApiError(
+      400,
+      'LIMIT_REACHED',
+      `You can create at most ${DATA_LIMITS.maxExhibitionsPerUser} exhibitions.`
+    );
+  }
+
   const { title, description, roomTheme, visibility, items } = req.body;
   await assertItemsValid(items, req.user._id);
 
@@ -493,6 +503,13 @@ export async function addInvitedUser(req, res) {
     (id) => id.toString() === target._id.toString()
   );
   if (!alreadyInvited) {
+    if ((exhibition.invitedUsers?.length ?? 0) >= DATA_LIMITS.maxInvitedUsersPerExhibition) {
+      throw new ApiError(
+        400,
+        'LIMIT_REACHED',
+        `You can invite at most ${DATA_LIMITS.maxInvitedUsersPerExhibition} people to one exhibition.`
+      );
+    }
     exhibition.invitedUsers.push(target._id);
     await exhibition.save();
     await createNotification({
@@ -655,6 +672,25 @@ export async function createComment(req, res) {
         );
       }
     }
+  }
+
+  const [totalOnExhibition, userOnExhibition] = await Promise.all([
+    Comment.countDocuments({ exhibition: exhibition._id }),
+    Comment.countDocuments({ exhibition: exhibition._id, author: req.user._id }),
+  ]);
+  if (totalOnExhibition >= DATA_LIMITS.maxCommentsPerExhibition) {
+    throw new ApiError(
+      400,
+      'LIMIT_REACHED',
+      'This exhibition has reached the maximum number of comments.'
+    );
+  }
+  if (userOnExhibition >= DATA_LIMITS.maxCommentsPerUserPerExhibition) {
+    throw new ApiError(
+      400,
+      'LIMIT_REACHED',
+      `You can post at most ${DATA_LIMITS.maxCommentsPerUserPerExhibition} comments on one exhibition.`
+    );
   }
 
   const comment = await Comment.create({

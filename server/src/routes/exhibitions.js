@@ -13,7 +13,11 @@
 import { Router } from 'express';
 import * as c from '../controllers/exhibitions.js';
 import { auth, optionalAuth } from '../middleware/auth.js';
-import { publicActionLimiter } from '../middleware/rateLimiters.js';
+import {
+  commentLimiter,
+  publicActionLimiter,
+  socialActionLimiter,
+} from '../middleware/rateLimiters.js';
 import { validate } from '../middleware/validate.js';
 import { commentBodySchema, commentListQuerySchema } from '../validators/comments.js';
 import {
@@ -33,13 +37,13 @@ router.post('/', auth, validate(createExhibitionSchema), c.createExhibition);
 router.patch('/:id', auth, validate(updateExhibitionSchema), c.updateExhibition);
 router.delete('/:id', auth, c.deleteExhibition);
 
-router.post('/:id/invite-link', auth, c.generateInviteLink);
+router.post('/:id/invite-link', auth, socialActionLimiter, c.generateInviteLink);
 router.delete('/:id/invite-link', auth, c.revokeInviteLink);
-router.post('/:id/invites', auth, validate(inviteUserSchema), c.addInvitedUser);
+router.post('/:id/invites', auth, socialActionLimiter, validate(inviteUserSchema), c.addInvitedUser);
 router.delete('/:id/invites/:userId', auth, c.removeInvitedUser);
 
 router.post('/:id/view', publicActionLimiter, optionalAuth, c.addView);
-router.post('/:id/like', auth, c.toggleLike);
+router.post('/:id/like', auth, socialActionLimiter, c.toggleLike);
 router.post(
   '/:id/items/:itemKey/reactions',
   publicActionLimiter,
@@ -54,6 +58,6 @@ router.get(
   validate(commentListQuerySchema, 'query'),
   c.listComments
 );
-router.post('/:id/comments', auth, validate(commentBodySchema), c.createComment);
+router.post('/:id/comments', auth, commentLimiter, validate(commentBodySchema), c.createComment);
 
 export default router;

@@ -3,6 +3,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import * as c from '../controllers/collections.js';
 import { auth, optionalAuth } from '../middleware/auth.js';
+import { socialActionLimiter, uploadLimiter } from '../middleware/rateLimiters.js';
 import { validate } from '../middleware/validate.js';
 import { ApiError } from '../utils/ApiError.js';
 import {
@@ -40,9 +41,9 @@ router.get('/:id', optionalAuth, c.getCollection);
 router.use(auth);
 
 router.post('/', validate(createCollectionSchema), c.createCollection);
-router.post('/:id/like', c.toggleCollectionLike);
+router.post('/:id/like', socialActionLimiter, c.toggleCollectionLike);
 router.patch('/:id', validate(updateCollectionSchema), c.updateCollection);
-router.put('/:id/cover', parseCoverUpload, c.uploadCollectionCover);
+router.put('/:id/cover', uploadLimiter, parseCoverUpload, c.uploadCollectionCover);
 router.delete('/:id/cover', c.deleteCollectionCover);
 router.delete('/:id', c.deleteCollection);
 

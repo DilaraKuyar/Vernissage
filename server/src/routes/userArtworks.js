@@ -12,6 +12,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import * as c from '../controllers/userArtworks.js';
 import { auth } from '../middleware/auth.js';
+import { uploadLimiter } from '../middleware/rateLimiters.js';
 import { validate } from '../middleware/validate.js';
 import { MAX_IMAGE_BYTES } from '../models/UserArtwork.js';
 import { ApiError } from '../utils/ApiError.js';
@@ -47,9 +48,9 @@ function uploadImage(req, res, next) {
 
 const router = Router();
 
-router.post('/', auth, uploadImage, validate(uploadUserArtworkSchema), c.uploadUserArtwork);
+router.post('/', auth, uploadLimiter, uploadImage, validate(uploadUserArtworkSchema), c.uploadUserArtwork);
 router.get('/mine', auth, c.listMyArtworks);
-router.patch('/:id', auth, uploadImage, validate(updateUserArtworkSchema), c.updateUserArtwork);
+router.patch('/:id', auth, uploadLimiter, uploadImage, validate(updateUserArtworkSchema), c.updateUserArtwork);
 router.get('/:id/image', c.getArtworkImage);
 router.get('/:id/original', auth, c.getArtworkOriginal);
 router.get('/:id/usage', auth, c.getArtworkUsage);

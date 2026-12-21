@@ -29,3 +29,36 @@ export const loginSchema = z.object({
   email: emailField,
   password: z.string({ message: 'Password is required' }).min(1, 'Password is required'),
 });
+
+export const verifyEmailSchema = z.object({
+  email: emailField,
+  code: z
+    .string({ message: 'Enter the 6-digit verification code' })
+    .trim()
+    .regex(/^\d{6}$/, 'Verification code must be 6 digits'),
+});
+
+export const resendVerificationSchema = z.object({
+  email: emailField,
+});
+
+export const forgotPasswordSchema = z.object({
+  email: emailField,
+});
+
+export const verifyResetCodeSchema = z.object({
+  email: emailField,
+  code: z
+    .string({ message: 'Enter the 6-digit reset code' })
+    .trim()
+    .regex(/^\d{6}$/, 'Reset code must be 6 digits'),
+});
+
+export const resetPasswordSchema = z.object({
+  email: emailField,
+  code: z
+    .string({ message: 'Enter the 6-digit reset code' })
+    .trim()
+    .regex(/^\d{6}$/, 'Reset code must be 6 digits'),
+  newPassword: newPasswordField,
+});

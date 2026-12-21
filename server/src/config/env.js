@@ -31,6 +31,13 @@ export const env = {
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   clientOrigins: parseClientOrigins(process.env.CLIENT_ORIGIN),
   nodeEnv,
+  // Optional real email delivery (set EITHER RESEND_API_KEY or SMTP_* in server/.env / Render)
+  resendApiKey: (process.env.RESEND_API_KEY || '').trim(),
+  smtpHost: (process.env.SMTP_HOST || '').trim(),
+  smtpPort: Number(process.env.SMTP_PORT) || 587,
+  smtpUser: (process.env.SMTP_USER || '').trim(),
+  smtpPass: (process.env.SMTP_PASS || '').trim(),
+  emailFrom: (process.env.EMAIL_FROM || '').trim(),
 };
 
 // Called when the server starts. Throws if JWT_SECRET is missing, too short or the example value.

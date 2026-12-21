@@ -1,5 +1,6 @@
 // Notification model: stores user notifications for social & gallery events.
 import mongoose from 'mongoose';
+import { DATA_LIMITS } from '../config/limits.js';
 
 export const NOTIFICATION_TYPES = [
   'follow',
@@ -25,5 +26,10 @@ const notificationSchema = new mongoose.Schema(
 
 notificationSchema.index({ recipient: 1, read: 1, createdAt: -1 });
 notificationSchema.index({ recipient: 1, createdAt: -1 });
+// Automatically expire old notifications after 90 days so the collection never grows unbounded
+notificationSchema.index(
+  { createdAt: 1 },
+  { expireAfterSeconds: DATA_LIMITS.notificationTtlSeconds }
+);
 
 export const Notification = mongoose.model('Notification', notificationSchema);

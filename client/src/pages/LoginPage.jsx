@@ -1,6 +1,6 @@
 // Log in page (/login): email and password; afterwards the user goes back to the page they came from.
 import { useState } from 'react';
-import { Link, Navigate, useLocation } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { getApiError } from '../api/http.js';
 import { SessionCheck } from '../components/layout/ProtectedRoute.jsx';
 import Button from '../components/ui/Button.jsx';
@@ -16,16 +16,18 @@ function returnPath(state) {
   return `${from.pathname}${from.search ?? ''}${from.hash ?? ''}`;
 }
 
-// Why the user was sent here: a page that needs an account, or an old token
+// Why the user was sent here: a page that needs an account, an old token, or a completed reset
 const NOTICES = {
   protected: 'Please log in to continue.',
   expired: 'Your session has expired. Please log in again.',
+  password_reset: 'Your password has been updated. Please log in with your new password.',
 };
 
 export default function LoginPage() {
   useDocumentTitle('Log in');
   const { user, loading, login } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const [form, setForm] = useState({ email: '', password: '' });
   const [fieldErrors, setFieldErrors] = useState({});
   const [formError, setFormError] = useState('');
@@ -52,6 +54,16 @@ export default function LoginPage() {
       // Success: AuthContext now has the user and the <Navigate> above takes over
     } catch (err) {
       const apiError = getApiError(err);
+      if (apiError.code === 'EMAIL_NOT_VERIFIED') {
+        navigate('/verify-email', {
+          state: {
+            email: form.email.trim().toLowerCase(),
+            notice: apiError.message,
+            from: location.state?.from,
+          },
+        });
+        return;
+      }
       if (apiError.code === 'INVALID_CREDENTIALS') {
         // The server does not say which one was wrong (on purpose), so show it under the password
         setFieldErrors({ password: apiError.message });
@@ -97,15 +109,26 @@ export default function LoginPage() {
             onChange={updateField}
             error={fieldErrors.email}
           />
-          <Input
-            label="Password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            value={form.password}
-            onChange={updateField}
-            error={fieldErrors.password}
-          />
+          <div>
+            <Input
+              label="Password"
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              value={form.password}
+              onChange={updateField}
+              error={fieldErrors.password}
+            />
+            <div className="mt-1.5 text-right">
+              <Link
+                to="/forgot-password"
+                state={{ email: form.email, from: location.state?.from }}
+                className="text-xs font-medium text-ink-soft underline decoration-antique-gold/60 underline-offset-4 hover:text-ink"
+              >
+                Forgot password?
+              </Link>
+            </div>
+          </div>
           <ErrorMessage message={formError} />
           <Button type="submit" size="lg" loading={submitting} className="w-full">
             Log in
