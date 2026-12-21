@@ -232,6 +232,29 @@ describe('metService for other errors', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(met.isMetBlocked()).toBe(false);
   });
+
+  it('accepts redirects to numbered Met image mirrors (e.g. images2.metmuseum.org) and rejects foreign hosts', async () => {
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/v1/objects/437878')) return json(200, usable(437878));
+      if (url.includes('/v1/objects/437879')) return json(200, usable(437879));
+      if (url.includes('437878.jpg')) {
+        return image('https://images2.metmuseum.org/CRDImages/437878.jpg');
+      }
+      if (url.includes('437879.jpg')) {
+        return image('https://evil.example.com/437879.jpg');
+      }
+      return json(404);
+    });
+
+    const okImg = await met.getImage(437878, 'small');
+    expect(okImg.contentType).toBe('image/jpeg');
+
+    await expect(met.getImage(437879, 'small')).rejects.toMatchObject({
+      statusCode: 502,
+      code: 'UPSTREAM_ERROR',
+    });
+  });
 });
 
 describe('metService and artworks we cannot use', () => {

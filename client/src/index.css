@@ -239,3 +239,61 @@ html[data-reduce-motion='true'] *::after {
     background: color-mix(in srgb, var(--color-antique-gold) 75%, transparent);
   }
 }
+
+/* ---------- StPageFlip Real Physical Page-Curl Book Styling ---------- */
+/* Fixes StPageFlip 2.0.7 typo (.sft__wrapper -> .stf__wrapper) and adds archival spine depth */
+.stf__wrapper {
+  position: relative;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.stf__parent {
+  margin: 0 auto;
+  touch-action: none;
+  -ms-touch-action: none;
+}
+
+.vernissage-flip-page {
+  overflow: hidden;
+  background-color: #fbf9f5;
+  box-shadow: 0 0 0 1px rgba(31, 26, 22, 0.08);
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.vernissage-flip-page:active {
+  cursor: grabbing;
+}
+
+/* Realistic book-gutter spine shading on left and right pages */
+.vernissage-flip-page.--left::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 28px;
+  z-index: 25;
+  background: linear-gradient(
+    to left,
+    rgba(20, 18, 16, 0.2) 0%,
+    rgba(20, 18, 16, 0.07) 42%,
+    transparent 100%
+  );
+}
+
+.vernissage-flip-page.--right::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 28px;
+  z-index: 25;
+  background: linear-gradient(
+    to right,
+    rgba(20, 18, 16, 0.2) 0%,
+    rgba(20, 18, 16, 0.07) 42%,
+    transparent 100%
+  );
+}

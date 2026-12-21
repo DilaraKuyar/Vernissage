@@ -65,6 +65,7 @@ import { useFocusKeyboard } from './hooks/useFocusKeyboard.js';
 import { useReactions } from './hooks/useReactions.js';
 import { useReactionRefresh } from './hooks/useReactionRefresh.js';
 import { useMeasuredBox } from './hooks/useMeasuredBox.js';
+import { useWalkingSound } from './hooks/useWalkingSound.js';
 import { getOrderedItems } from './utils/exhibitionItems.js';
 import { getMostReactedSlot } from './utils/reactions.js';
 import { SLOTS } from '../../config/roomLayout.js';
@@ -94,6 +95,8 @@ export default function GalleryScene({ exhibition, onExit, onReact, onRefresh, o
   const [hoveredSlot, setHoveredSlot] = useState(null);
   const [helpOpen, setHelpOpen] = useState(true);
   const [tourEnded, setTourEnded] = useState(false); // the tour played to its end: closing card is open
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const walkingSound = useWalkingSound({ enabled: soundEnabled });
   const controlsRef = useRef(null);
   const {
     isLocked,
@@ -270,6 +273,7 @@ export default function GalleryScene({ exhibition, onExit, onReact, onRefresh, o
             hoveredSlot={hoveredSlot}
             mostReactedSlot={mostReactedSlot}
             controlsRef={controlsRef}
+            walkingSound={walkingSound}
             onLock={handleLock}
             onUnlock={handleUnlock}
             onHoverChange={setHoveredSlot}
@@ -295,6 +299,38 @@ export default function GalleryScene({ exhibition, onExit, onReact, onRefresh, o
             onStart={startTour}
             onStop={stopTour}
           />
+          <button
+            type="button"
+            onClick={() => setSoundEnabled((s) => !s)}
+            aria-pressed={soundEnabled}
+            aria-label={soundEnabled ? 'Mute walking sound' : 'Unmute walking sound'}
+            className="inline-flex items-center gap-1.5 border border-cream-dark bg-cream/95 px-3 py-2 text-xs tracking-wide text-ink shadow-md backdrop-blur transition hover:bg-cream-dark"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              className="size-3.5"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M3.5 7.5h3l4-3.5v12l-4-3.5h-3v-5Z"
+              />
+              {soundEnabled ? (
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M13.5 7.2a4.2 4.2 0 0 1 0 5.6M15.8 5a7.2 7.2 0 0 1 0 10"
+                />
+              ) : (
+                <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 7.5 17 11m0-3.5L13.5 11" />
+              )}
+            </svg>
+            {soundEnabled ? 'Sound: On' : 'Sound: Off'}
+          </button>
           {/* Phones: hidden while an artwork is open (the sheet has Close), so it does not cover the frame. */}
           {onExit && !(sheetLayout && focusedItem) && (
             <button

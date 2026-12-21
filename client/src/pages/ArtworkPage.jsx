@@ -64,6 +64,7 @@ function ArtworkSkeleton() {
 export default function ArtworkPage() {
   const { metObjectId } = useParams();
   const [artwork, setArtwork] = useState(null);
+  const [imageSize, setImageSize] = useState('large');
   const [imageFailed, setImageFailed] = useState(false);
   const [error, setError] = useState('');
   const [reloadCount, setReloadCount] = useState(0);
@@ -83,6 +84,7 @@ export default function ArtworkPage() {
   useEffect(() => {
     let active = true;
     setArtwork(null);
+    setImageSize('large');
     setImageFailed(false);
     setError('');
     setMyExhibitions(null);
@@ -170,9 +172,12 @@ export default function ArtworkPage() {
           </div>
         ) : (
           <img
-            src={metImageUrl(artwork.metObjectId, 'large')}
+            src={metImageUrl(artwork.metObjectId, imageSize)}
             alt={artwork.title}
-            onError={() => setImageFailed(true)}
+            onError={() => {
+              if (imageSize === 'large') setImageSize('small');
+              else setImageFailed(true);
+            }}
             className="max-h-[75vh] w-auto object-contain shadow-[0_14px_36px_-10px_rgba(31,26,22,0.28)] ring-1 ring-ink/15"
           />
         )}

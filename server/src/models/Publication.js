@@ -125,10 +125,10 @@ const publicationSchema = new mongoose.Schema(
       scale: { type: String, enum: ['compact', 'classic', 'generous'], default: 'classic' },
     },
     palette: {
-      paper: { type: String, default: '#fbf9f5' },
-      ink: { type: String, default: '#141210' },
-      accent: { type: String, default: '#a6844e' },
-      muted: { type: String, default: '#665c52' },
+      paper: { type: String, default: '#f7f9fc' },
+      ink: { type: String, default: '#0f172a' },
+      accent: { type: String, default: '#25538a' },
+      muted: { type: String, default: '#52647a' },
     },
     printSpec: {
       pageSize: { type: String, enum: PRINT_PAGE_SIZES, default: 'A4' },

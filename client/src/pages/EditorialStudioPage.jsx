@@ -2,7 +2,7 @@
 // Full 3-pane magazine design studio: left rail (Pages / Artworks / Issue metadata), center live
 // editorial stage (single page or spread + print bleed guides), right inspector (Page copy & layout /
 // Template, Typography & Print Specs / Grounded Editorial Assistant).
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { apiAssetUrl } from '../api/collection.js';
 import { getApiError } from '../api/http.js';
@@ -22,6 +22,8 @@ import ErrorMessage from '../components/ui/ErrorMessage.jsx';
 import Modal from '../components/ui/Modal.jsx';
 import Spinner from '../components/ui/Spinner.jsx';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
+import { enrichArtworksWithWikipedia } from '../services/wikipediaContext.js';
+import { paginatePagesForReading } from '../utils/editorialPagination.js';
 import {
   BODY_FONTS,
   EDITORIAL_TEMPLATES,
@@ -33,6 +35,58 @@ import {
   autoComposePages,
   createBlankPage,
 } from '../utils/editorialTemplates.js';
+
+// Authentic Ancient Greek Meander (Greek Key) corner ornament joined by crisp double hairlines.
+// Built from 4 independent corner SVGs + hairline rails so lines stay razor-sharp at any card ratio.
+function GreekKeyCorner({ className = '' }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.25"
+      strokeLinecap="square"
+      strokeLinejoin="miter"
+      className={`pointer-events-none absolute size-6 ${className}`}
+    >
+      {/* Outer classic meander spiral turning inward */}
+      <path d="M24 2H2v22" />
+      <path d="M24 6H6v18" />
+      <path d="M2 16h10V6h-2v6h-4V2" />
+      <path d="M16 2v10H6" />
+    </svg>
+  );
+}
+
+function GreekKeyFrame({ active = false }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={`pointer-events-none absolute inset-2 transition-opacity duration-200 ${
+        active
+          ? 'text-[#b59461] opacity-100'
+          : 'text-[#b59461]/55 opacity-0 group-hover:opacity-100'
+      }`}
+    >
+      {/* 4 Classical Greek Key Corners */}
+      <GreekKeyCorner className="top-0 left-0" />
+      <GreekKeyCorner className="top-0 right-0 rotate-90" />
+      <GreekKeyCorner className="right-0 bottom-0 rotate-180" />
+      <GreekKeyCorner className="bottom-0 left-0 -rotate-90" />
+
+      {/* Connecting double hairline borders between the 4 corner motifs */}
+      <span className="absolute top-[1.5px] right-6 left-6 h-px bg-current" />
+      <span className="absolute top-[5.5px] right-6 left-6 h-px bg-current opacity-85" />
+      <span className="absolute right-6 bottom-[1.5px] left-6 h-px bg-current" />
+      <span className="absolute right-6 bottom-[5.5px] left-6 h-px bg-current opacity-85" />
+      <span className="absolute top-6 bottom-6 left-[1.5px] w-px bg-current" />
+      <span className="absolute top-6 bottom-6 left-[5.5px] w-px bg-current opacity-85" />
+      <span className="absolute top-6 right-[1.5px] bottom-6 w-px bg-current" />
+      <span className="absolute top-6 right-[5.5px] bottom-6 w-px bg-current opacity-85" />
+    </div>
+  );
+}
 
 function StartFromExhibition({ exhibitionId }) {
   useDocumentTitle('New Publication · Editorial Studio');
@@ -55,68 +109,107 @@ function StartFromExhibition({ exhibitionId }) {
   }
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-12 sm:py-16">
-      <div className="border-b border-ink/10 pb-8">
-        <p className="text-xs font-medium tracking-[0.28em] text-antique-gold uppercase">
+    <main className="mx-auto max-w-[1160px] px-4 py-10 sm:px-6 sm:py-14">
+      {/* Centered Classical Editorial Header */}
+      <header className="mx-auto max-w-3xl text-center">
+        <p className="text-[11px] font-medium tracking-[0.32em] text-ink-soft uppercase">
           Editorial Publishing Studio
         </p>
-        <h1 className="mt-2 font-serif text-4xl font-normal text-ink sm:text-5xl">
+        <h1 className="mt-2.5 font-serif text-4xl font-normal tracking-tight text-ink sm:text-[3.1rem] sm:leading-[1.08]">
           Choose an Editorial Direction
         </h1>
-        <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-soft">
+        <p className="mx-auto mt-3.5 max-w-2xl font-serif text-sm leading-relaxed text-ink-soft italic sm:text-[15.5px]">
           Your exhibition’s artworks, wall texts, and visitor comments will be automatically composed
           into a multi-page magazine. Every page, typeface, color, and print margin remains fully
           editable.
         </p>
-      </div>
+      </header>
 
-      <div className="mt-8 grid gap-5 sm:grid-cols-2">
+      {/* 2x2 Classical Magazine Style Selector Grid */}
+      <div
+        role="radiogroup"
+        aria-label="Editorial magazine direction"
+        className="mt-10 grid gap-5 lg:grid-cols-2 lg:gap-6"
+      >
         {TEMPLATE_LIST.map((tpl) => {
           const active = template === tpl.id;
           return (
             <button
               key={tpl.id}
               type="button"
+              role="radio"
+              aria-checked={active}
               onClick={() => setTemplate(tpl.id)}
-              className={`flex flex-col rounded-2xl border p-6 text-left transition-all ${
+              className={`group relative overflow-hidden rounded-xl border text-left backdrop-blur-md transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-antique-gold ${
                 active
-                  ? 'border-ink bg-ivory shadow-md ring-1 ring-ink'
-                  : 'border-ink/15 bg-ivory/80 hover:border-antique-gold/60'
+                  ? 'border-[#b59461]/70 bg-[#fbf8f1]/94 shadow-[0_18px_42px_-20px_rgba(31,26,22,0.28)]'
+                  : 'border-ink/12 bg-[#faf6ee]/82 shadow-[0_10px_28px_-22px_rgba(31,26,22,0.2)] hover:border-[#b59461]/50 hover:bg-[#fbf8f1]/92'
               }`}
             >
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-[10px] font-medium tracking-[0.22em] text-ink-soft uppercase">
-                  {tpl.reference}
-                </span>
-                <span className="flex items-center gap-1.5" aria-hidden="true">
-                  <span
-                    className="size-3.5 rounded-full border border-ink/20"
-                    style={{ backgroundColor: tpl.palette.paper }}
-                  />
-                  <span
-                    className="size-3.5 rounded-full border border-ink/20"
-                    style={{ backgroundColor: tpl.palette.ink }}
-                  />
-                  <span
-                    className="size-3.5 rounded-full border border-ink/20"
-                    style={{ backgroundColor: tpl.palette.accent }}
-                  />
-                </span>
+              {/* Ancient Greek Meander Frame on Selected / Hovered Card */}
+              <GreekKeyFrame active={active} />
+
+              <div className="relative z-10 grid h-full grid-cols-1 items-center gap-4 p-6 sm:grid-cols-[1.08fr_0.92fr] sm:p-7">
+                {/* Left Column: Editorial Details */}
+                <div className="flex h-full flex-col justify-between">
+                  <div>
+                    <p className="text-[9.5px] font-medium tracking-[0.18em] text-ink-soft uppercase">
+                      {tpl.reference}
+                    </p>
+                    <h2 className="mt-1.5 font-serif text-[1.7rem] leading-[1.12] font-normal text-ink sm:text-[1.85rem]">
+                      {tpl.name}
+                    </h2>
+                    <p className="mt-2.5 text-[12.5px] leading-[1.6] text-ink-soft">
+                      {tpl.description}
+                    </p>
+                  </div>
+
+                  <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-ink/10 pt-3">
+                    <span className="flex items-center gap-1" aria-hidden="true">
+                      <span
+                        className="size-2.5 rounded-full border border-ink/20"
+                        style={{ backgroundColor: tpl.palette.paper }}
+                      />
+                      <span
+                        className="size-2.5 rounded-full border border-ink/20"
+                        style={{ backgroundColor: tpl.palette.ink }}
+                      />
+                      <span
+                        className="size-2.5 rounded-full border border-ink/20"
+                        style={{ backgroundColor: tpl.palette.accent }}
+                      />
+                    </span>
+                    <p className="text-[10.5px] text-ink-soft">
+                      Default trim: {PRINT_PAGE_DIMENSIONS_MM[tpl.printSpec.pageSize]?.label} ·{' '}
+                      {tpl.printSpec.bleedMm}mm bleed
+                    </p>
+                  </div>
+                </div>
+
+                {/* Right Column: Realistic Open Ancient-Greek Magazine Spread Preview */}
+                <div className="flex items-center justify-center">
+                  <div className="aspect-[4/3] w-full max-w-[240px] overflow-hidden">
+                    <img
+                      src={tpl.previewImage}
+                      alt={`${tpl.name} open magazine spread preview`}
+                      draggable={false}
+                      className="size-full scale-[1.18] object-contain mix-blend-multiply transition-transform duration-300 group-hover:scale-[1.22]"
+                    />
+                  </div>
+                </div>
               </div>
-              <h2 className="mt-2 font-serif text-2xl text-ink">{tpl.name}</h2>
-              <p className="mt-2 text-xs leading-relaxed text-ink-soft">{tpl.description}</p>
-              <p className="mt-4 border-t border-ink/10 pt-3 text-[11px] text-ink-soft">
-                Default trim: {PRINT_PAGE_DIMENSIONS_MM[tpl.printSpec.pageSize]?.label} ·{' '}
-                {tpl.printSpec.bleedMm}mm bleed
-              </p>
             </button>
           );
         })}
       </div>
 
-      <div className="mt-8 flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-ink/12 bg-ivory/90 p-5">
+      {/* Bottom Issue Number & Launch Bar */}
+      <div className="mt-7 flex flex-wrap items-end justify-between gap-4 rounded-xl border border-antique-gold/30 bg-[#faf6ee]/88 p-5 shadow-[0_12px_30px_-22px_rgba(31,26,22,0.2)] backdrop-blur-md">
         <div className="w-full max-w-xs">
-          <label htmlFor="issue-no" className="mb-1 block text-xs font-medium text-ink">
+          <label
+            htmlFor="issue-no"
+            className="mb-1.5 block text-[11px] font-medium tracking-[0.16em] text-ink-soft uppercase"
+          >
             Issue number
           </label>
           <input
@@ -125,7 +218,7 @@ function StartFromExhibition({ exhibitionId }) {
             value={issueNumber}
             maxLength={40}
             onChange={(e) => setIssueNumber(e.target.value)}
-            className="w-full rounded-lg border border-ink/20 bg-cream px-3 py-2 text-sm text-ink focus:border-antique-gold focus:outline-none"
+            className="w-full rounded-lg border border-ink/18 bg-ivory px-3.5 py-2 text-sm text-ink focus:border-antique-gold focus:outline-none"
           />
         </div>
         <div className="flex items-center gap-3">
@@ -154,7 +247,6 @@ function StudioWorkspace({ publicationId }) {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [leftTab, setLeftTab] = useState('pages'); // 'pages' | 'artworks' | 'issue'
   const [rightTab, setRightTab] = useState('page'); // 'page' | 'design' | 'assistant'
-  const [stageMode, setStageMode] = useState('single'); // 'single' | 'spread'
   const [showPrintGuides, setShowPrintGuides] = useState(false);
 
   const [saving, setSaving] = useState(false);
@@ -163,7 +255,6 @@ function StudioWorkspace({ publicationId }) {
   const [saveError, setSaveError] = useState('');
   const [dirty, setDirty] = useState(false);
 
-  const [flipbookOpen, setFlipbookOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -174,6 +265,60 @@ function StudioWorkspace({ publicationId }) {
   const [assistBusy, setAssistBusy] = useState(false);
   const [assistResult, setAssistResult] = useState(null);
   const [assistError, setAssistError] = useState('');
+  const [pageOverflow, setPageOverflow] = useState({
+    overflowed: false,
+    fittedText: '',
+    remainingText: '',
+  });
+
+  const handleActivePageOverflow = useCallback((info) => {
+    setPageOverflow((prev) => {
+      if (
+        prev.overflowed === info.overflowed &&
+        prev.fittedText === info.fittedText &&
+        prev.remainingText === info.remainingText
+      ) {
+        return prev;
+      }
+      return info;
+    });
+  }, []);
+
+  useEffect(() => {
+    setPageOverflow({ overflowed: false, fittedText: '', remainingText: '' });
+  }, [selectedIndex]);
+
+  function splitActivePageOverflow() {
+    if (!pub || !pageOverflow.overflowed || !pageOverflow.remainingText) return;
+    const current = pub.pages[selectedIndex];
+    if (!current) return;
+
+    const continuationPage = {
+      id: `${current.id}-cont-${Date.now().toString(36).slice(-4)}`,
+      type: current.type === 'voices' ? 'voices' : 'foreword',
+      layout: 'asymmetric-left',
+      kicker: current.kicker ? `${current.kicker} · Cont.` : 'Continued',
+      heading: current.heading || 'Continued',
+      subheading: current.subheading || 'Continued',
+      body: pageOverflow.remainingText,
+      quote: '',
+      quoteAuthor: current.quoteAuthor || '',
+      imageUrl: '',
+      imageUrlLarge: '',
+      artworkMeta: current.artworkMeta || null,
+      styleOverrides: current.styleOverrides || {},
+      isContinuation: true,
+    };
+
+    patchPub((old) => {
+      const pages = [...old.pages];
+      pages[selectedIndex] = { ...current, body: pageOverflow.fittedText };
+      pages.splice(selectedIndex + 1, 0, continuationPage);
+      return { ...old, pages };
+    });
+    setPageOverflow({ overflowed: false, fittedText: '', remainingText: '' });
+    setSaveMessage('Overflow moved cleanly onto a new continuation page.');
+  }
 
   useDocumentTitle(pub ? `${pub.title} · Editorial Studio` : 'Editorial Studio');
 
@@ -303,20 +448,44 @@ function StudioWorkspace({ publicationId }) {
     setSaveError('');
     setSaveMessage('');
     try {
-      const res = await recomposePublication(pub._id, {
-        template: tplId,
-        includedItemKeys: pub.includedItemKeys,
+      let latestArtworks = orderedSourceArtworks;
+      let latestComments = sourceComments;
+
+      // 1) Ask backend for freshly hydrated Met artworks (including Wikidata URLs) + Wikipedia summaries
+      try {
+        const res = await recomposePublication(pub._id, {
+          template: tplId,
+          includedItemKeys: pub.includedItemKeys,
+        });
+        if (res.sourceArtworks?.length) {
+          latestArtworks = res.sourceArtworks;
+          setSourceArtworks(res.sourceArtworks);
+        }
+        if (res.sourceComments) {
+          latestComments = res.sourceComments;
+          setSourceComments(res.sourceComments);
+        }
+      } catch {
+        // Backend /recompose unavailable or outdated: continue cleanly with local artworks + browser Wikipedia API
+      }
+
+      const includedKeys = pub.includedItemKeys || [];
+      const byKey = new Map(latestArtworks.map((a) => [a.itemKey, a]));
+      const selectedWorks =
+        includedKeys.length > 0
+          ? includedKeys.map((k) => byKey.get(k)).filter(Boolean)
+          : latestArtworks;
+
+      // 2) Enrich any missing Wikipedia summaries directly via browser Wikidata + Wikipedia API (localStorage cached)
+      const enrichedWorks = await enrichArtworksWithWikipedia(selectedWorks);
+      setSourceArtworks((old) => {
+        const enrichedByKey = new Map(enrichedWorks.map((w) => [w.itemKey, w]));
+        const base = latestArtworks.length ? latestArtworks : old;
+        return base.map((w) => enrichedByKey.get(w.itemKey) || w);
       });
-      setPub((old) => ({ ...old, ...res.publication }));
-      if (res.sourceArtworks?.length) setSourceArtworks(res.sourceArtworks);
-      if (res.sourceComments) setSourceComments(res.sourceComments);
-      setDirty(false);
-      setSelectedIndex(0);
-      setSaveMessage('All pages recomposed with clean titles and verified art-historical essays.');
-    } catch {
-      const includedSet = new Set(pub.includedItemKeys || []);
-      const selectedWorks = orderedSourceArtworks.filter((a) => includedSet.has(a.itemKey));
-      const pages = autoComposePages({
+
+      // 3) Re-compose all pages fresh — completely overwriting any legacy template/boilerplate copy
+      const freshPages = autoComposePages({
         title: pub.title,
         subtitle: pub.subtitle,
         issueNumber: pub.issueNumber,
@@ -325,12 +494,25 @@ function StudioWorkspace({ publicationId }) {
         editorNote: pub.editorNote,
         coverItemKey: pub.coverItemKey,
         template: tplId,
-        artworks: selectedWorks,
-        comments: sourceComments,
+        artworks: enrichedWorks,
+        comments: latestComments,
       });
-      patchPub((old) => ({ ...old, pages }));
+
+      // 4) Persist freshly composed pages so old boilerplate never returns on reload
+      try {
+        const saved = await updatePublication(pub._id, {
+          template: tplId,
+          includedItemKeys: enrichedWorks.map((w) => w.itemKey),
+          pages: freshPages,
+        });
+        setPub((old) => ({ ...old, ...saved, pages: freshPages }));
+        setDirty(false);
+        setSaveMessage('Pages recomposed with clean titles and Wikipedia summaries.');
+      } catch {
+        patchPub((old) => ({ ...old, template: tplId, pages: freshPages }));
+        setSaveMessage('Pages recomposed locally — click Save to persist.');
+      }
       setSelectedIndex(0);
-      setSaveMessage('Pages auto-composed from your selected artworks.');
     } finally {
       setRecomposing(false);
     }
@@ -339,13 +521,29 @@ function StudioWorkspace({ publicationId }) {
   function switchTemplate(tplId) {
     const preset = EDITORIAL_TEMPLATES[tplId];
     if (!preset) return;
-    patchPub((old) => ({
-      ...old,
-      template: tplId,
-      typography: { ...preset.typography },
-      palette: { ...preset.palette },
-      printSpec: { ...preset.printSpec },
-    }));
+    patchPub((old) => {
+      const cleanedPages = (old.pages || []).map((p) => ({
+        ...p,
+        styleOverrides: {
+          ...(p.styleOverrides || {}),
+          background: '',
+          textColor: '',
+          accentColor: '',
+        },
+      }));
+      const nextPages = paginatePagesForReading(cleanedPages, {
+        typography: preset.typography,
+        printSpec: preset.printSpec,
+      });
+      return {
+        ...old,
+        template: tplId,
+        typography: { ...preset.typography },
+        palette: { ...preset.palette },
+        printSpec: { ...preset.printSpec },
+        pages: nextPages,
+      };
+    });
   }
 
   async function saveChanges(overrides = {}) {
@@ -449,15 +647,19 @@ function StudioWorkspace({ publicationId }) {
   }
 
   const activePage = pub.pages[selectedIndex] || pub.pages[0];
-  const spreadPartner =
-    stageMode === 'spread' && selectedIndex > 0
-      ? selectedIndex % 2 === 1
-        ? pub.pages[selectedIndex + 1]
-        : pub.pages[selectedIndex - 1]
-      : null;
+  // When on a two-page open spread (pages 2–3, 4–5, ...), let the curator quickly switch which
+  // visible page (Left or Right) the Right Inspector is editing without leaving the book.
+  const spreadLeftIdx =
+    selectedIndex === 0 ? null : selectedIndex % 2 === 1 ? selectedIndex : selectedIndex - 1;
+  const spreadRightIdx =
+    selectedIndex === 0
+      ? 0
+      : spreadLeftIdx !== null && spreadLeftIdx + 1 < pub.pages.length
+        ? spreadLeftIdx + 1
+        : null;
 
   return (
-    <main className="mx-auto max-w-[1440px] px-4 py-6">
+    <main className="mx-auto max-w-[1520px] px-4 py-6">
       {/* Top Studio Command Bar */}
       <header className="sticky top-15 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 border-b border-ink/12 bg-ivory/95 px-4 py-3 backdrop-blur-md">
         <div className="min-w-0">
@@ -477,9 +679,6 @@ function StudioWorkspace({ publicationId }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={() => setFlipbookOpen(true)}>
-            Flipbook
-          </Button>
           <Button variant="secondary" size="sm" onClick={() => setExportOpen(true)}>
             Export PDF
           </Button>
@@ -525,7 +724,7 @@ function StudioWorkspace({ publicationId }) {
       <ErrorMessage message={saveError} className="mt-3" />
 
       {/* 3-Pane Editorial Studio Workspace */}
-      <div className="mt-5 grid gap-5 lg:grid-cols-[270px_minmax(0,1fr)_330px] lg:items-start">
+      <div className="mt-5 grid gap-5 lg:grid-cols-[240px_minmax(0,1fr)_305px] lg:items-start">
         {/* LEFT RAIL: Pages / Artworks / Issue */}
         <aside className="rounded-2xl border border-ink/12 bg-ivory/92 p-4 shadow-xs">
           <div className="grid grid-cols-3 gap-1 rounded-xl bg-sand/55 p-1 text-xs font-medium">
@@ -832,32 +1031,41 @@ function StudioWorkspace({ publicationId }) {
           )}
         </aside>
 
-        {/* CENTER STAGE: Live Editorial Preview */}
-        <section className="flex flex-col items-center">
+        {/* CENTER STAGE: Direct Interactive Page-Curl Book (no separate flipbook modal) */}
+        <section className="flex min-w-0 flex-col items-center">
           <div className="mb-3 flex w-full flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setStageMode('single')}
-                className={`rounded-full px-3 py-1 font-medium ${
-                  stageMode === 'single'
-                    ? 'bg-ink text-ivory'
-                    : 'border border-ink/15 bg-ivory/80 text-ink-soft hover:text-ink'
-                }`}
-              >
-                Single Page
-              </button>
-              <button
-                type="button"
-                onClick={() => setStageMode('spread')}
-                className={`rounded-full px-3 py-1 font-medium ${
-                  stageMode === 'spread'
-                    ? 'bg-ink text-ivory'
-                    : 'border border-ink/15 bg-ivory/80 text-ink-soft hover:text-ink'
-                }`}
-              >
-                Double Spread
-              </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {spreadLeftIdx !== null && spreadRightIdx !== null ? (
+                <>
+                  <span className="mr-1 text-[11px] text-ink-soft">Editing:</span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIndex(spreadLeftIdx)}
+                    className={`rounded-full px-3 py-1 font-medium transition-colors ${
+                      selectedIndex === spreadLeftIdx
+                        ? 'bg-ink text-ivory'
+                        : 'border border-ink/15 bg-ivory/80 text-ink-soft hover:text-ink'
+                    }`}
+                  >
+                    Left · Page {spreadLeftIdx + 1}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIndex(spreadRightIdx)}
+                    className={`rounded-full px-3 py-1 font-medium transition-colors ${
+                      selectedIndex === spreadRightIdx
+                        ? 'bg-ink text-ivory'
+                        : 'border border-ink/15 bg-ivory/80 text-ink-soft hover:text-ink'
+                    }`}
+                  >
+                    Right · Page {spreadRightIdx + 1}
+                  </button>
+                </>
+              ) : (
+                <span className="rounded-full border border-ink/15 bg-ivory/80 px-3 py-1 font-medium text-ink">
+                  Editing Page {selectedIndex + 1} of {pub.pages.length}
+                </span>
+              )}
             </div>
             <label className="inline-flex cursor-pointer items-center gap-2 text-ink-soft">
               <input
@@ -870,78 +1078,15 @@ function StudioWorkspace({ publicationId }) {
             </label>
           </div>
 
-          <div
-            className={`w-full ${
-              stageMode === 'spread' && spreadPartner ? 'max-w-4xl' : 'max-w-[560px]'
-            }`}
-          >
-            {stageMode === 'spread' && spreadPartner ? (
-              <div className="grid grid-cols-2 overflow-hidden rounded-md shadow-[0_24px_60px_-20px_rgba(20,18,16,0.35)]">
-                {selectedIndex % 2 === 1 ? (
-                  <>
-                    <EditorialPageCanvas
-                      page={activePage}
-                      pageNumber={selectedIndex + 1}
-                      publication={pub}
-                      showPrintGuides={showPrintGuides}
-                    />
-                    <EditorialPageCanvas
-                      page={spreadPartner}
-                      pageNumber={selectedIndex + 2}
-                      publication={pub}
-                      showPrintGuides={showPrintGuides}
-                    />
-                  </>
-                ) : (
-                  <>
-                    <EditorialPageCanvas
-                      page={spreadPartner}
-                      pageNumber={selectedIndex}
-                      publication={pub}
-                      showPrintGuides={showPrintGuides}
-                    />
-                    <EditorialPageCanvas
-                      page={activePage}
-                      pageNumber={selectedIndex + 1}
-                      publication={pub}
-                      showPrintGuides={showPrintGuides}
-                    />
-                  </>
-                )}
-              </div>
-            ) : (
-              <div className="overflow-hidden rounded-md shadow-[0_24px_60px_-20px_rgba(20,18,16,0.35)]">
-                <EditorialPageCanvas
-                  page={activePage}
-                  pageNumber={selectedIndex + 1}
-                  publication={pub}
-                  showPrintGuides={showPrintGuides}
-                />
-              </div>
-            )}
-          </div>
-
-          <div className="mt-4 flex items-center gap-3 text-xs text-ink-soft">
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={selectedIndex === 0}
-              onClick={() => setSelectedIndex((i) => Math.max(0, i - 1))}
-            >
-              ← Prev page
-            </Button>
-            <span>
-              Page {selectedIndex + 1} of {pub.pages.length}
-            </span>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={selectedIndex >= pub.pages.length - 1}
-              onClick={() => setSelectedIndex((i) => Math.min(pub.pages.length - 1, i + 1))}
-            >
-              Next page →
-            </Button>
-          </div>
+          <EditorialFlipbook
+            publication={pub}
+            paginate={false}
+            activePageIndex={selectedIndex}
+            onActivePageChange={setSelectedIndex}
+            showPrintGuides={showPrintGuides}
+            onActiveOverflowChange={handleActivePageOverflow}
+            maxWidthClass="max-w-full"
+          />
         </section>
 
         {/* RIGHT INSPECTOR: Page Content / Design & Print / Grounded Assistant */}
@@ -1028,13 +1173,34 @@ function StudioWorkspace({ publicationId }) {
               </div>
 
               <div>
-                <label className="mb-1 block font-medium text-ink">Body copy</label>
+                <div className="mb-1 flex items-baseline justify-between gap-2">
+                  <label className="font-medium text-ink">Body copy</label>
+                  <span className="text-[10px] text-ink-soft">
+                    Use <code className="font-semibold">**bold**</code> or{' '}
+                    <code className="italic">*italic*</code>
+                  </span>
+                </div>
                 <textarea
                   rows={5}
                   value={activePage.body || ''}
                   onChange={(e) => updateActivePage({ body: e.target.value })}
                   className="w-full resize-y rounded-lg border border-ink/20 bg-cream px-2.5 py-1.5 text-xs leading-relaxed text-ink"
                 />
+                {pageOverflow.overflowed && (
+                  <div className="mt-2 rounded-lg border border-antique-gold/50 bg-antique-gold/10 p-2.5 text-[11px] text-ink">
+                    <p className="leading-snug">
+                      Text exceeds one page. The preview stops cleanly at the last full sentence so
+                      nothing is cut off.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={splitActivePageOverflow}
+                      className="mt-1.5 font-medium text-ink underline decoration-antique-gold underline-offset-4 hover:text-slate-blue"
+                    >
+                      Move remaining sentences to next page →
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div>
@@ -1388,18 +1554,6 @@ function StudioWorkspace({ publicationId }) {
           )}
         </aside>
       </div>
-
-      {/* Interactive Flipbook Preview Modal */}
-      <Modal
-        open={flipbookOpen}
-        onClose={() => setFlipbookOpen(false)}
-        title={`${pub.title} — Interactive Flipbook`}
-        fullScreen
-      >
-        <div className="mx-auto max-w-6xl py-4">
-          <EditorialFlipbook publication={pub} onClose={() => setFlipbookOpen(false)} />
-        </div>
-      </Modal>
 
       {/* Real Digital & Print PDF Export Modal */}
       <PdfExportModal open={exportOpen} onClose={() => setExportOpen(false)} publication={pub} />

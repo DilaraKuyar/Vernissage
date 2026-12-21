@@ -5,7 +5,12 @@
 //    corner crop marks, press slug metadata, safe print margins, high-res images, and CMYK color operators.
 import { PDFDocument, StandardFonts, cmyk, rgb } from 'pdf-lib';
 import { apiAssetUrl } from '../api/collection.js';
-import { PRINT_PAGE_DIMENSIONS_MM } from './editorialTemplates.js';
+import { joinSentenceUnits, tokenizeBodySentences } from './editorialPagination.js';
+import {
+  PRINT_PAGE_DIMENSIONS_MM,
+  sharedDiptychHeading,
+  splitEditorialTitle,
+} from './editorialTemplates.js';
 
 const MM_TO_PT = 72 / 25.4;
 
@@ -91,6 +96,38 @@ function wrapText(text, font, fontSize, maxWidth) {
   return lines;
 }
 
+// Splits prose by exact PDF line metrics strictly at COMPLETE SENTENCE boundaries so no PDF page
+// ever cuts off mid-sentence or silently drops text.
+function splitBodyForPdfBox(text, font, fontSize, maxWidth, availableHeight, lineHeight, paraGap) {
+  const units = tokenizeBodySentences(text);
+  if (units.length === 0) return { lines: [], remainder: '' };
+
+  function measureHeight(lines) {
+    let h = 0;
+    for (const line of lines) {
+      h += line === '' ? paraGap : lineHeight;
+    }
+    return h;
+  }
+
+  let bestCount = 0;
+  let bestLines = [];
+  for (let count = 1; count <= units.length; count += 1) {
+    const candidateText = joinSentenceUnits(units.slice(0, count));
+    const lines = wrapText(candidateText, font, fontSize, maxWidth);
+    if (measureHeight(lines) <= availableHeight || count === 1) {
+      bestCount = count;
+      bestLines = lines;
+    } else {
+      break;
+    }
+  }
+
+  return {
+    lines: bestLines,
+    remainder: bestCount < units.length ? joinSentenceUnits(units.slice(bestCount)) : '',
+  };
+}
 // Loads a CORS-safe artwork image and re-encodes to JPEG bytes (optionally print-gamut toned for CMYK)
 async function loadImageJpegBytes(rawUrl, { highRes = true, printGamut = false } = {}) {
   if (!rawUrl || typeof window === 'undefined') return null;
@@ -252,10 +289,9 @@ export async function exportPublicationPdf(publication, { mode = 'digital', onPr
     return embedded;
   }
 
-  for (let idx = 0; idx < pages.length; idx += 1) {
-    const p = pages[idx];
-    onProgress?.({ current: idx + 1, total: pages.length, label: p.heading || p.type });
+  let emittedPageCount = 0;
 
+  function createStyledPdfPage(p, folioNumber) {
     const pdfPage = pdfDoc.addPage([mediaW, mediaH]);
     if (isPrint && bleedPt > 0) {
       pdfPage.setBleedBox(0, 0, mediaW, mediaH);
@@ -280,9 +316,6 @@ export async function exportPublicationPdf(publication, { mode = 'digital', onPr
     const safeW = trimW - marginPt * 2;
     const safeH = trimH - marginPt * 2;
 
-    const primaryImg = await getEmbeddedImage(p, false);
-    const secondaryImg = p.type === 'diptych' ? await getEmbeddedImage(p, true) : null;
-
     // Running folio header / footer (skipped on Cover)
     if (p.type !== 'cover') {
       pdfPage.drawText(
@@ -295,7 +328,7 @@ export async function exportPublicationPdf(publication, { mode = 'digital', onPr
           color: mutedColor,
         }
       );
-      const folio = String(idx + 1).padStart(2, '0');
+      const folio = String(folioNumber).padStart(2, '0');
       const folioW = sansRegular.widthOfTextAtSize(folio, 8);
       pdfPage.drawText(folio, {
         x: safeX + safeW - folioW,
@@ -312,6 +345,75 @@ export async function exportPublicationPdf(publication, { mode = 'digital', onPr
         opacity: 0.55,
       });
     }
+
+    return { pdfPage, textColor, accentColor, mutedColor, safeX, safeY, safeW, safeH };
+  }
+
+  function finalizePrintMarks(pdfPage, folioNumber) {
+    if (isPrint && spec.cropMarks !== false && bleedPt > 0) {
+      drawCropMarks(pdfPage, {
+        trimX: bleedPt,
+        trimY: bleedPt,
+        trimW,
+        trimH,
+        bleedPt,
+        useCmyk,
+        font: sansRegular,
+        slugText: `${publication.issueNumber || 'Edition'} · P.${folioNumber} · ${spec.colorProfile || 'CMYK-FOGRA39'} · ${dim.widthMm}x${dim.heightMm}mm + ${bleedMm}mm bleed`,
+      });
+    }
+  }
+
+  function drawContinuationPages(sourcePage, remainderText) {
+    let rest = remainderText;
+    let guard = 0;
+    while (rest && guard < 10) {
+      guard += 1;
+      emittedPageCount += 1;
+      const folioNumber = emittedPageCount;
+      const ctx = createStyledPdfPage(sourcePage, folioNumber);
+      let cy = ctx.safeY + ctx.safeH - 36;
+
+      ctx.pdfPage.drawText(
+        toWinAnsiSafe(`${sourcePage.kicker || sourcePage.heading || 'Essay'} - CONTINUED`).toUpperCase(),
+        { x: ctx.safeX, y: cy, size: 8, font: sansRegular, color: ctx.accentColor }
+      );
+      cy -= 22;
+
+      const avail = Math.max(40, cy - (ctx.safeY + 18));
+      const chunk = splitBodyForPdfBox(rest, serifRegular, 10.5, ctx.safeW, avail, 15, 8);
+      for (const line of chunk.lines) {
+        if (line === '') {
+          cy -= 8;
+          continue;
+        }
+        ctx.pdfPage.drawText(line, {
+          x: ctx.safeX,
+          y: cy,
+          size: 10.5,
+          font: serifRegular,
+          color: ctx.textColor,
+        });
+        cy -= 15;
+      }
+
+      finalizePrintMarks(ctx.pdfPage, folioNumber);
+      rest = chunk.remainder;
+    }
+  }
+
+  for (let idx = 0; idx < pages.length; idx += 1) {
+    const p = pages[idx];
+    onProgress?.({ current: idx + 1, total: pages.length, label: p.heading || p.type });
+
+    emittedPageCount += 1;
+    const folioNumber = emittedPageCount;
+    const { pdfPage, textColor, accentColor, mutedColor, safeX, safeY, safeW, safeH } =
+      createStyledPdfPage(p, folioNumber);
+
+    const primaryImg = await getEmbeddedImage(p, false);
+    const secondaryImg = p.type === 'diptych' ? await getEmbeddedImage(p, true) : null;
+    let bodyRemainder = '';
 
     if (p.type === 'cover') {
       // Masthead
@@ -363,7 +465,7 @@ export async function exportPublicationPdf(publication, { mode = 'digital', onPr
         });
       }
     } else if (p.type === 'diptych') {
-      // Kicker + heading
+      // Kicker + short section heading (shared period or department, never "Title1 / Title2")
       let y = safeY + safeH - 34;
       if (p.kicker) {
         pdfPage.drawText(toWinAnsiSafe(p.kicker.toUpperCase()), {
@@ -375,16 +477,20 @@ export async function exportPublicationPdf(publication, { mode = 'digital', onPr
         });
         y -= 18;
       }
-      const hLines = wrapText(p.heading, serifBold, 18, safeW);
+      const sectionHeading =
+        p.heading && !p.heading.includes(' / ')
+          ? p.heading
+          : sharedDiptychHeading(p.artworkMeta, p.secondaryArtworkMeta);
+      const hLines = wrapText(sectionHeading, serifBold, 18, safeW);
       for (const l of hLines.slice(0, 2)) {
         pdfPage.drawText(l, { x: safeX, y, size: 18, font: serifBold, color: textColor });
         y -= 22;
       }
 
-      const gap = 14;
+      const gap = 16;
       const colW = (safeW - gap) / 2;
-      const imgH = safeH * 0.52;
-      const imgY = y - imgH - 8;
+      const imgH = safeH * (p.body?.trim() ? 0.44 : 0.56);
+      const imgY = y - imgH - 6;
 
       if (primaryImg) {
         drawFittedImage(pdfPage, primaryImg, { x: safeX, y: imgY, w: colW, h: imgH });
@@ -398,12 +504,50 @@ export async function exportPublicationPdf(publication, { mode = 'digital', onPr
         });
       }
 
-      let by = imgY - 22;
-      const bodyLines = wrapText(p.body, serifRegular, 10, safeW);
-      for (const line of bodyLines) {
-        if (by < safeY + 14) break;
-        pdfPage.drawText(line, { x: safeX, y: by, size: 10, font: serifRegular, color: textColor });
-        by -= 14;
+      // Draw each artwork's own cleaned short title & credits directly under its own image
+      function drawPlateCaption(meta, colX, startY) {
+        if (!meta) return startY;
+        let cy = startY;
+        const title = splitEditorialTitle(meta.title).displayTitle;
+        const tLines = wrapText(title, serifBold, 10.5, colW);
+        for (const tl of tLines.slice(0, 2)) {
+          pdfPage.drawText(tl, { x: colX, y: cy, size: 10.5, font: serifBold, color: textColor });
+          cy -= 13;
+        }
+        const credit = [meta.artist, meta.date].filter(Boolean).join(' · ');
+        if (credit) {
+          const cLines = wrapText(credit, serifItalic, 8.5, colW);
+          for (const cl of cLines.slice(0, 2)) {
+            pdfPage.drawText(cl, { x: colX, y: cy, size: 8.5, font: serifItalic, color: mutedColor });
+            cy -= 11;
+          }
+        }
+        if (meta.medium) {
+          const mLines = wrapText(meta.medium, sansRegular, 7.5, colW);
+          for (const ml of mLines.slice(0, 2)) {
+            pdfPage.drawText(ml, { x: colX, y: cy, size: 7.5, font: sansRegular, color: mutedColor });
+            cy -= 10;
+          }
+        }
+        return cy;
+      }
+
+      const leftEndY = drawPlateCaption(p.artworkMeta, safeX, imgY - 16);
+      const rightEndY = drawPlateCaption(p.secondaryArtworkMeta, safeX + colW + gap, imgY - 16);
+      let by = Math.min(leftEndY, rightEndY) - 10;
+
+      if (p.body?.trim()) {
+        const availH = Math.max(28, by - (safeY + 14));
+        const chunk = splitBodyForPdfBox(p.body, serifRegular, 10, safeW, availH, 14, 7);
+        for (const line of chunk.lines) {
+          if (line === '') {
+            by -= 7;
+            continue;
+          }
+          pdfPage.drawText(line, { x: safeX, y: by, size: 10, font: serifRegular, color: textColor });
+          by -= 14;
+        }
+        bodyRemainder = chunk.remainder;
       }
     } else if (p.type === 'plate-full') {
       if (primaryImg) {
@@ -504,9 +648,9 @@ export async function exportPublicationPdf(publication, { mode = 'digital', onPr
         y -= imgH + 20;
       }
 
-      const bodyLines = wrapText(p.body, serifRegular, 10.5, safeW);
-      for (const line of bodyLines) {
-        if (y < safeY + 20) break;
+      const availBodyH = Math.max(30, y - (safeY + 20));
+      const chunk = splitBodyForPdfBox(p.body, serifRegular, 10.5, safeW, availBodyH, 15, 8);
+      for (const line of chunk.lines) {
         if (line === '') {
           y -= 8;
           continue;
@@ -514,8 +658,9 @@ export async function exportPublicationPdf(publication, { mode = 'digital', onPr
         pdfPage.drawText(line, { x: safeX, y, size: 10.5, font: serifRegular, color: textColor });
         y -= 15;
       }
+      bodyRemainder = chunk.remainder;
 
-      if (p.quote && y > safeY + 34 && p.type !== 'voices') {
+      if (!bodyRemainder && p.quote && y > safeY + 42 && p.type !== 'voices') {
         y -= 10;
         pdfPage.drawLine({
           start: { x: safeX, y: y + 6 },
@@ -524,25 +669,18 @@ export async function exportPublicationPdf(publication, { mode = 'digital', onPr
           color: accentColor,
         });
         const qLines = wrapText(`“${p.quote}”`, serifItalic, 11, safeW - 12);
-        for (const ql of qLines.slice(0, 4)) {
-          if (y < safeY + 14) break;
-          pdfPage.drawText(ql, { x: safeX + 10, y: y - 8, size: 11, font: serifItalic, color: mutedColor });
-          y -= 15;
+        if (y - qLines.length * 15 >= safeY + 10) {
+          for (const ql of qLines) {
+            pdfPage.drawText(ql, { x: safeX + 10, y: y - 8, size: 11, font: serifItalic, color: mutedColor });
+            y -= 15;
+          }
         }
       }
     }
 
-    if (isPrint && spec.cropMarks !== false && bleedPt > 0) {
-      drawCropMarks(pdfPage, {
-        trimX: bleedPt,
-        trimY: bleedPt,
-        trimW,
-        trimH,
-        bleedPt,
-        useCmyk,
-        font: sansRegular,
-        slugText: `${publication.issueNumber || 'Edition'} · P.${idx + 1} · ${spec.colorProfile || 'CMYK-FOGRA39'} · ${dim.widthMm}x${dim.heightMm}mm + ${bleedMm}mm bleed`,
-      });
+    finalizePrintMarks(pdfPage, folioNumber);
+    if (bodyRemainder) {
+      drawContinuationPages(p, bodyRemainder);
     }
   }
 
@@ -554,7 +692,7 @@ export async function exportPublicationPdf(publication, { mode = 'digital', onPr
     .replace(/^-|-$/g, '') || 'vernissage-edition';
   const filename = `${slug}-${isPrint ? 'print-ready' : 'digital'}.pdf`;
 
-  return { blob, filename, byteLength: pdfBytes.byteLength, pageCount: pages.length };
+  return { blob, filename, byteLength: pdfBytes.byteLength, pageCount: emittedPageCount };
 }
 
 export function downloadPdfBlob(blob, filename) {

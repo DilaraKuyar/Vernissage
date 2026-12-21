@@ -39,6 +39,7 @@ export default function GalleryCanvas({
   hoveredSlot,
   mostReactedSlot,
   controlsRef,
+  walkingSound,
   onLock,
   onUnlock,
   onHoverChange,
@@ -63,38 +64,46 @@ export default function GalleryCanvas({
         <ExhibitionTitle title={title} curatorName={curatorName} theme={theme} />
       </Suspense>
 
-      <Suspense fallback={null}>
-        {items.map((item) => {
-          const frameProps = {
-            artwork: item.artwork,
-            slot: SLOTS[item.slot],
-            theme,
-            highlighted: hoveredSlot === item.slot,
-            featured: mostReactedSlot === item.slot,
-            reducedMotion,
-            isNarrow,
-          };
-          // A broken image keeps its place on the wall as a placeholder frame.
-          return (
-            <FrameErrorBoundary
-              key={item.artwork.itemKey ?? item.slot}
-              fallback={<MissingImageFrame {...frameProps} />}
-            >
+      {items.map((item) => {
+        const frameProps = {
+          artwork: item.artwork,
+          slot: SLOTS[item.slot],
+          theme,
+          highlighted: hoveredSlot === item.slot,
+          featured: mostReactedSlot === item.slot,
+          reducedMotion,
+          isNarrow,
+        };
+        // Each frame owns its own Suspense + ErrorBoundary so one slow/retrying image
+        // never unmounts or disposes the textures of other artworks in the room.
+        return (
+          <FrameErrorBoundary
+            key={item.artwork.itemKey ?? item.slot}
+            imageUrl={item.artwork.imageUrl}
+            fallback={<MissingImageFrame {...frameProps} />}
+          >
+            <Suspense fallback={null}>
               <Frame {...frameProps} />
-            </FrameErrorBoundary>
-          );
-        })}
-      </Suspense>
+            </Suspense>
+          </FrameErrorBoundary>
+        );
+      })}
 
       <Player
         active={mode === 'walk' && (isLocked || freeWalk)}
         pointerLockEnabled={!isTouch}
         controlsRef={controlsRef}
+        walkingSound={walkingSound}
         onLock={onLock}
         onUnlock={onUnlock}
       />
       <DragLook enabled={mode === 'walk' && (isTouch || freeWalk)} allowMouse={freeWalk} />
-      <CameraRig focusedSlot={focusedSlot} returnHome={mode === 'tourEnd'} framing={framing} />
+      <CameraRig
+        focusedSlot={focusedSlot}
+        returnHome={mode === 'tourEnd'}
+        framing={framing}
+        walkingSound={walkingSound}
+      />
       <FramePicker
         enabled={items.length > 0}
         isLocked={isLocked}

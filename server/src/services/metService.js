@@ -24,7 +24,9 @@ const MIN_GAP_MS = 120; // small pause between requests, so the Met does not thi
 const RETRY_DELAY_MS = 1500;
 const BLOCK_MS = 60 * 1000; // how long we stay away from the Met after a 403
 const UNUSABLE_RECHECK_MS = 30 * 24 * 60 * 60 * 1000; // an artwork can become public domain later
-const IMAGE_HOST = 'images.metmuseum.org';
+function isAllowedImageHost(hostname) {
+  return hostname === 'metmuseum.org' || hostname.endsWith('.metmuseum.org');
+}
 
 // ---------- Limit: max 5 Met requests at the same time ----------
 
@@ -353,29 +355,20 @@ export async function search({ q, departmentId, isHighlight, page, limit }) {
 
 // ---------- Image proxy ----------
 
-// Only takes a metObjectId; finds the URL itself and only downloads from images.metmuseum.org.
-// While the Met blocks us, only images from our cache are served (others: 503).
-export async function getImage(metObjectId, size = 'small') {
-  const cacheKey = `${metObjectId}:${size}`;
-  if (size === 'small') {
-    const hit = imageCache.get(cacheKey);
-    if (hit) return hit;
-  }
-  if (isMetBlocked()) throw blockedError();
+const inFlightImages = new Map();
 
-  const artwork = await getObject(metObjectId);
-  const src = size === 'large' ? artwork.imageLarge || artwork.imageSmall : artwork.imageSmall;
-
+function parseMetImageUrl(rawSrc) {
   let url;
   try {
-    url = new URL(src);
+    url = new URL(rawSrc);
   } catch {
-    throw new ApiError(404, 'NOT_FOUND', 'Image not found');
+    return null;
   }
-  if (url.protocol !== 'https:' || url.hostname !== IMAGE_HOST) {
-    throw new ApiError(404, 'NOT_FOUND', 'Image not found');
-  }
+  if (url.protocol !== 'https:' || !isAllowedImageHost(url.hostname)) return null;
+  return url;
+}
 
+async function downloadMetImage(url, retried = false) {
   let response;
   try {
     response = await metFetch(url, {
@@ -384,18 +377,29 @@ export async function getImage(metObjectId, size = 'small') {
     });
   } catch (err) {
     if (isBlockedError(err)) throw err;
+    if (!retried) {
+      await sleep(RETRY_DELAY_MS);
+      return downloadMetImage(url, true);
+    }
     console.error('[metService] image request failed:', url.href, err.cause?.code || err.name);
     throw upstreamError('Could not load the image from The Met');
   }
+
   if (response.status === 403) {
     startBlock(url.href);
     throw blockedError();
   }
-  // Even after a redirect, the final address must still be the Met image server
-  if (new URL(response.url).hostname !== IMAGE_HOST) {
+  // Even after a redirect, the final address must still be an official Met image server (images*.metmuseum.org)
+  const finalUrl = new URL(response.url);
+  if (finalUrl.protocol !== 'https:' || !isAllowedImageHost(finalUrl.hostname)) {
     throw upstreamError('Unexpected image location');
   }
   if (!response.ok) {
+    const canRetry = response.status === 429 || response.status >= 500;
+    if (canRetry && !retried) {
+      await sleep(RETRY_DELAY_MS);
+      return downloadMetImage(url, true);
+    }
     console.error('[metService] image bad status:', url.href, response.status);
     throw upstreamError(`Could not load the image from The Met (${response.status})`);
   }
@@ -403,7 +407,50 @@ export async function getImage(metObjectId, size = 'small') {
   const contentType = response.headers.get('content-type') || 'image/jpeg';
   if (!contentType.startsWith('image/')) throw upstreamError('The Met returned a non-image file');
 
-  const image = { buffer: Buffer.from(await response.arrayBuffer()), contentType };
-  if (size === 'small') imageCache.set(cacheKey, image);
-  return image;
+  return { buffer: Buffer.from(await response.arrayBuffer()), contentType };
+}
+
+// Only takes a metObjectId; finds the URL itself and only downloads from images.metmuseum.org.
+// Deduplicates concurrent fetches, retries transient failures, and falls back between large/small URLs.
+export async function getImage(metObjectId, size = 'small') {
+  const cacheKey = `${metObjectId}:${size}`;
+  const hit = imageCache.get(cacheKey);
+  if (hit) return hit;
+
+  if (isMetBlocked()) throw blockedError();
+  if (inFlightImages.has(cacheKey)) return inFlightImages.get(cacheKey);
+
+  const promise = (async () => {
+    const artwork = await getObject(metObjectId);
+    const primarySrc =
+      size === 'large' ? artwork.imageLarge || artwork.imageSmall : artwork.imageSmall;
+    const fallbackSrc =
+      size === 'large' ? artwork.imageSmall : artwork.imageLarge;
+
+    const primaryUrl = parseMetImageUrl(primarySrc);
+    if (!primaryUrl) throw new ApiError(404, 'NOT_FOUND', 'Image not found');
+
+    let image;
+    try {
+      image = await downloadMetImage(primaryUrl);
+    } catch (err) {
+      if (isBlockedError(err)) throw err;
+      const fallbackUrl =
+        fallbackSrc && fallbackSrc !== primarySrc ? parseMetImageUrl(fallbackSrc) : null;
+      if (!fallbackUrl) throw err;
+      image = await downloadMetImage(fallbackUrl);
+    }
+
+    if (size === 'small' || image.buffer.length <= 2 * 1024 * 1024) {
+      imageCache.set(cacheKey, image);
+    }
+    return image;
+  })();
+
+  inFlightImages.set(cacheKey, promise);
+  try {
+    return await promise;
+  } finally {
+    inFlightImages.delete(cacheKey);
+  }
 }

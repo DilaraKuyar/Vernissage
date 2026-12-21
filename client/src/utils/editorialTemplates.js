@@ -1,15 +1,17 @@
 // Professional Editorial Templates, Print Dimensions, Typography System, and Auto-Layout Engine
 // inspired by Vogue, Kinfolk, and MoMA / Met Museum exhibition catalogues.
+import { fitCompleteSentences, paginatePagesForReading } from './editorialPagination.js';
 
 export const EDITORIAL_TEMPLATES = {
   'luxury-editorial': {
     id: 'luxury-editorial',
     name: 'Luxury Editorial',
     reference: 'Vogue · Harper’s Bazaar Art Issue',
+    previewImage: '/editorial-previews/luxury-editorial.jpg',
     description:
-      'Dramatic full-bleed plates, high-contrast serif headlines, generous ivory margins, and burnished gold hairlines.',
-    typography: { headingFont: 'playfair', bodyFont: 'inter', scale: 'generous' },
-    palette: { paper: '#fbf9f5', ink: '#141210', accent: '#a6844e', muted: '#6b6258' },
+      'Dramatic full-bleed plates, high-contrast Bodoni headlines, double gallery-blue frames, and crisp modern alabaster margins.',
+    typography: { headingFont: 'didot', bodyFont: 'inter', scale: 'generous' },
+    palette: { paper: '#f7f9fc', ink: '#0f172a', accent: '#25538a', muted: '#52647a' },
     printSpec: {
       pageSize: 'ArtBook',
       bleedMm: 3,
@@ -23,10 +25,11 @@ export const EDITORIAL_TEMPLATES = {
     id: 'museum-catalogue',
     name: 'Museum Catalogue',
     reference: 'The Met · MoMA Exhibition Monograph',
+    previewImage: '/editorial-previews/museum-catalogue.jpg',
     description:
-      'Archival rag paper tone, scholarly plate numbering, structured object captions, and balanced reference columns.',
-    typography: { headingFont: 'cormorant', bodyFont: 'georgia', scale: 'classic' },
-    palette: { paper: '#f6f2e9', ink: '#1c1a18', accent: '#52606d', muted: '#625d56' },
+      'Archival rag paper, Cormorant & Garamond scholarship, monospace catalogue indices, structured specimen labels, and slate-blue rules.',
+    typography: { headingFont: 'cormorant', bodyFont: 'garamond', scale: 'classic' },
+    palette: { paper: '#f1ece0', ink: '#1b2026', accent: '#3d5467', muted: '#59616a' },
     printSpec: {
       pageSize: 'A4',
       bleedMm: 3,
@@ -40,14 +43,15 @@ export const EDITORIAL_TEMPLATES = {
     id: 'contemporary-journal',
     name: 'Contemporary Journal',
     reference: 'Kinfolk · Cereal Magazine',
+    previewImage: '/editorial-previews/contemporary-journal.jpg',
     description:
-      'Warm linen paper, unhurried editorial whitespace, quiet olive accents, and restrained poetic pacing.',
+      'Warm oat-linen paper, expansive Scandinavian whitespace, quiet Lora typography, unframed floating plates, and sage-olive accents.',
     typography: { headingFont: 'playfair', bodyFont: 'inter', scale: 'classic' },
-    palette: { paper: '#f4f0e8', ink: '#2b2622', accent: '#6b7456', muted: '#756d65' },
+    palette: { paper: '#f3efe7', ink: '#2d2823', accent: '#687357', muted: '#7d766d' },
     printSpec: {
       pageSize: 'Letter',
       bleedMm: 3,
-      marginMm: 20,
+      marginMm: 24,
       colorProfile: 'CMYK-SWOP',
       cropMarks: true,
       highResImages: true,
@@ -57,10 +61,11 @@ export const EDITORIAL_TEMPLATES = {
     id: 'avant-garde',
     name: 'Avant-Garde',
     reference: 'Independent Art Press · Experimental Zine',
+    previewImage: '/editorial-previews/avant-garde.jpg',
     description:
-      'Bold off-axis grids, stark chalk and obsidian contrast, oversized display typography, and vermilion accents.',
-    typography: { headingFont: 'didot', bodyFont: 'inter', scale: 'generous' },
-    palette: { paper: '#f7f6f2', ink: '#111010', accent: '#b84a39', muted: '#5c5855' },
+      'Bold Swiss poster grids, stark obsidian and chalk contrast, oversized brutalist Syne display type, and electric vermilion blocks.',
+    typography: { headingFont: 'inter', bodyFont: 'inter', scale: 'generous' },
+    palette: { paper: '#f6f4ef', ink: '#101010', accent: '#c8432b', muted: '#524e4a' },
     printSpec: {
       pageSize: 'Square',
       bleedMm: 5,
@@ -82,16 +87,16 @@ export const PRINT_PAGE_DIMENSIONS_MM = {
 };
 
 export const HEADING_FONTS = {
-  playfair: { label: 'Playfair Display', css: '"Playfair Display", Georgia, serif' },
-  cormorant: { label: 'Cormorant Archival', css: 'Georgia, "Times New Roman", serif' },
-  didot: { label: 'Didot Editorial', css: '"Bodoni MT", Didot, "Playfair Display", serif' },
-  inter: { label: 'Modern Grotesk', css: 'Inter, system-ui, sans-serif' },
+  didot: { label: 'Bodoni Moda (High Fashion)', css: '"Bodoni Moda", "Bodoni MT", Didot, serif' },
+  cormorant: { label: 'Cormorant Garamond (Archival)', css: '"Cormorant Garamond", Georgia, serif' },
+  playfair: { label: 'Lora / Playfair (Editorial)', css: '"Lora", "Playfair Display", Georgia, serif' },
+  inter: { label: 'Syne / Space Grotesk (Avant-Garde)', css: '"Syne", "Space Grotesk", Inter, sans-serif' },
 };
 
 export const BODY_FONTS = {
-  inter: { label: 'Inter Sans', css: 'Inter, system-ui, sans-serif' },
-  georgia: { label: 'Georgia Book', css: 'Georgia, "Times New Roman", serif' },
-  garamond: { label: 'Garamond Classic', css: 'Garamond, Georgia, serif' },
+  inter: { label: 'DM Sans / Inter', css: '"DM Sans", Inter, system-ui, sans-serif' },
+  georgia: { label: 'Space Grotesk / Clean', css: '"Space Grotesk", Inter, system-ui, sans-serif' },
+  garamond: { label: 'EB Garamond (Book)', css: '"EB Garamond", Garamond, Georgia, serif' },
 };
 
 export const PAGE_LAYOUT_OPTIONS = [
@@ -112,10 +117,10 @@ export function splitEditorialTitle(rawTitle = '') {
   let main = clean;
   let seriesLine = '';
 
-  const seriesMatch = /,\s*(from (?:the )?series\b.*)$/i.exec(main);
-  if (seriesMatch) {
-    main = main.slice(0, seriesMatch.index).trim();
-    seriesLine = seriesMatch[1]
+  const fromMatch = /,\s*(from\s+.*)$/i.exec(main);
+  if (fromMatch) {
+    main = main.slice(0, fromMatch.index).trim();
+    seriesLine = fromMatch[1]
       .replace(/\s*\([^)]*\)\s*/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
@@ -124,9 +129,20 @@ export function splitEditorialTitle(rawTitle = '') {
     }
   }
 
-  const stripped = main.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
-  const displayTitle = stripped.length >= 3 ? stripped : main;
+  const stripped = main
+    .replace(/\s*\([^)]*\)\s*/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/[,;:\s]+$/, '')
+    .trim();
+  const displayTitle = stripped.length >= 2 ? stripped : main;
   return { displayTitle, seriesLine };
+}
+
+export function sharedDiptychHeading(primary, secondary) {
+  const d1 = (primary?.department || '').trim();
+  const d2 = (secondary?.department || '').trim();
+  if (d1 && d2 && d1.toLowerCase() === d2.toLowerCase()) return d1;
+  return 'Curated Pairing';
 }
 
 export const PAGE_TYPE_LABELS = {
@@ -166,9 +182,10 @@ function romanNumeral(num) {
 }
 
 function artworkMeta(a) {
+  const { displayTitle } = splitEditorialTitle(a.title);
   return {
     itemKey: a.itemKey || '',
-    title: a.title || '',
+    title: displayTitle,
     artist: a.artist || '',
     date: a.date || '',
     medium: a.medium || '',
@@ -210,7 +227,7 @@ export function autoComposePages({
     imageUrl: coverWork?.imageUrl || '',
     imageUrlLarge: coverWork?.imageUrlLarge || '',
     artworkMeta: coverWork ? artworkMeta(coverWork) : null,
-    styleOverrides: isAvant ? { background: '#111010', textColor: '#f7f6f2' } : {},
+    styleOverrides: {},
   });
 
   const tocLines = [
@@ -239,6 +256,34 @@ export function autoComposePages({
     styleOverrides: {},
   });
 
+  const uniqueArtists = [...new Set(artworks.map((a) => (a.artist || '').trim()).filter(Boolean))];
+  const uniqueDepts = [...new Set(artworks.map((a) => (a.department || '').trim()).filter(Boolean))];
+  const forewordParts = [];
+  if (editorNote?.trim()) {
+    forewordParts.push(editorNote.trim());
+  } else {
+    forewordParts.push(
+      `“${title || 'This exhibition'}” gathers ${artworks.length} selected ${artworks.length === 1 ? 'work' : 'works'} into a dedicated print and digital monograph.`
+    );
+  }
+  if (uniqueArtists.length > 0 && forewordParts.join(' ').length < 240) {
+    const shown = uniqueArtists.slice(0, 4);
+    const listStr =
+      shown.length === 1
+        ? shown[0]
+        : shown.length === 2
+          ? `${shown[0]} and ${shown[1]}`
+          : `${shown.slice(0, -1).join(', ')}, and ${shown[shown.length - 1]}`;
+    forewordParts.push(
+      `Across the gallery sequence, works by ${listStr}${uniqueArtists.length > 4 ? ` and ${uniqueArtists.length - 4} additional makers` : ''} enter into quiet visual dialogue.`
+    );
+  }
+  if (uniqueDepts.length > 0 && forewordParts.join(' ').length < 340) {
+    forewordParts.push(
+      `Drawn from ${uniqueDepts.slice(0, 3).join(', ')}, each plate is accompanied by historical context and archival provenance.`
+    );
+  }
+
   pages.push({
     id: 'page-foreword',
     type: 'foreword',
@@ -246,13 +291,69 @@ export function autoComposePages({
     kicker: isCatalogue ? 'Catalogue Essay' : 'Opening Essay',
     heading: isCatalogue ? 'Curatorial Introduction' : 'Editor’s Foreword',
     subheading: editorName ? `By ${editorName}` : '',
-    body:
-      editorNote?.trim() ||
-      `“${title || 'This exhibition'}” gathers ${artworks.length} selected ${artworks.length === 1 ? 'work' : 'works'} into a dedicated print and digital monograph.`,
-    quote: editorNote?.trim() ? editorNote.trim().slice(0, 160) : '',
+    body: forewordParts.join('\n\n'),
+    quote: editorNote?.trim() ? fitCompleteSentences(editorNote.trim(), 160, { maxSentences: 1 }) : '',
     quoteAuthor: editorName || '',
     styleOverrides: {},
   });
+
+  const usedSummaries = new Set();
+
+  function markUsed(text) {
+    const key = String(text || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim()
+      .slice(0, 120);
+    if (key) usedSummaries.add(key);
+  }
+
+  function isAlreadyUsed(text) {
+    const key = String(text || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim()
+      .slice(0, 120);
+    return !key || usedSummaries.has(key);
+  }
+
+  function takeUniqueSummary(work) {
+    const raw = (work.summary || work.workSummary || work.artistSummary || '').trim();
+    if (!raw) return '';
+    const trimmed = fitCompleteSentences(raw, 250, { maxSentences: 2 });
+    if (isAlreadyUsed(trimmed)) return '';
+    markUsed(trimmed);
+    return trimmed;
+  }
+
+  function takeRichEssay(work) {
+    const paragraphs = [];
+    const extRaw = (work.extendedSummary || work.summary || work.workSummary || '').trim();
+    if (extRaw) {
+      const extTrimmed = fitCompleteSentences(extRaw, 620, { maxSentences: 6 });
+      if (extTrimmed && !isAlreadyUsed(extTrimmed)) {
+        markUsed(extTrimmed);
+        paragraphs.push(extTrimmed);
+      }
+    }
+    const artistRaw = (work.artistSummary || '').trim();
+    if (
+      artistRaw &&
+      paragraphs.join(' ').length < 360 &&
+      !isAlreadyUsed(artistRaw) &&
+      !paragraphs.some((p) => p.toLowerCase().includes(artistRaw.toLowerCase().slice(0, 48)))
+    ) {
+      const artistTrimmed = fitCompleteSentences(artistRaw, 260, { maxSentences: 2 });
+      if (artistTrimmed) {
+        markUsed(artistTrimmed);
+        paragraphs.push(artistTrimmed);
+      }
+    }
+    if (work.wallText?.trim()) {
+      paragraphs.push(work.wallText.trim());
+    }
+    return paragraphs.join('\n\n');
+  }
 
   let i = 0;
   let plateNum = 1;
@@ -262,21 +363,16 @@ export function autoComposePages({
     const canPair = next && i > 0 && i % 3 === 1 && !work.wallText && !next.wallText;
 
     if (canPair) {
-      const w1 = splitEditorialTitle(work.title);
-      const w2 = splitEditorialTitle(next.title);
+      const diptychParas = [takeUniqueSummary(work), takeUniqueSummary(next)].filter(Boolean);
+
       pages.push({
         id: `page-diptych-${plateNum}`,
         type: 'diptych',
         layout: 'split-50',
         kicker: `Plates ${romanNumeral(plateNum)} & ${romanNumeral(plateNum + 1)}`,
-        heading: `${w1.displayTitle} / ${w2.displayTitle}`,
-        subheading: [work.artist, next.artist].filter(Boolean).join(' · '),
-        body: [
-          work.medium && `${w1.displayTitle}: ${work.medium}${work.date ? ` (${work.date})` : ''}.`,
-          next.medium && `${w2.displayTitle}: ${next.medium}${next.date ? ` (${next.date})` : ''}.`,
-        ]
-          .filter(Boolean)
-          .join('\n\n'),
+        heading: sharedDiptychHeading(work, next),
+        subheading: '',
+        body: diptychParas.join('\n\n'),
         imageUrl: work.imageUrl || '',
         imageUrlLarge: work.imageUrlLarge || '',
         secondaryImageUrl: next.imageUrl || '',
@@ -290,30 +386,73 @@ export function autoComposePages({
       continue;
     }
 
-    const { displayTitle, seriesLine } = splitEditorialTitle(work.title);
-    const bodyLines = [];
-    if (work.workSummary) bodyLines.push(work.workSummary);
-    if (work.artistSummary) bodyLines.push(work.artistSummary);
-    if (bodyLines.length === 0) {
-      if (work.period) {
-        bodyLines.push(
-          `Created during the ${work.period}${work.culture ? ` in ${work.culture}` : ''}, the composition reflects the visual vocabulary of its era.`
-        );
-      } else if (work.artistBio) {
-        bodyLines.push(
-          `${work.artist || 'The artist'} (${work.artistBio}) shaped a body of work whose sensibility anchors this plate.`
-        );
-      } else {
-        const era = [work.culture, work.date].filter(Boolean).join(', ');
-        bodyLines.push(
-          `${work.artist ? `Attributed to ${work.artist}` : 'Created by an unattributed maker'}${era ? ` (${era})` : ''}, this plate holds a quiet focal pause within the exhibition sequence.`
-        );
-      }
-    }
-    if (work.wallText?.trim()) bodyLines.push(work.wallText.trim());
+    const { displayTitle } = splitEditorialTitle(work.title);
+    const kickerLabel = isCatalogue
+      ? `Cat. ${String(plateNum).padStart(2, '0')}`
+      : `Plate ${romanNumeral(plateNum)}`;
+    const subheadingText = [work.artist, work.date].filter(Boolean).join(' · ');
 
     const isMonograph = plateNum === 1;
-    const isFull = !isMonograph && plateNum % 3 === 0 && !work.wallText;
+    const isLeftSpreadSlot = pages.length % 2 === 1;
+    const candidateExtendedLen =
+      (work.extendedSummary || work.summary || '').trim().length +
+      (work.wallText || '').trim().length;
+
+    // Facing Feature Spread: One full page filled purely with the artwork plate, paired with
+    // a richly populated facing Wikipedia + curator essay page — ONLY when there is substantial
+    // prose (>= 240 chars) so a text-only page NEVER looks sparse or empty!
+    const useFacingPlateEssaySpread =
+      !isMonograph &&
+      candidateExtendedLen >= 240 &&
+      ((template === 'luxury-editorial' && isLeftSpreadSlot) || candidateExtendedLen > 300);
+
+    if (useFacingPlateEssaySpread) {
+      const richBody = takeRichEssay(work);
+      if (richBody.length >= 220) {
+        pages.push({
+          id: `page-plate-${plateNum}`,
+          type: 'plate-full',
+          layout: 'full-bleed',
+          kicker: kickerLabel,
+          heading: displayTitle,
+          subheading: subheadingText,
+          body: '',
+          quote: '',
+          quoteAuthor: editorName || '',
+          imageUrl: work.imageUrl || '',
+          imageUrlLarge: work.imageUrlLarge || '',
+          artworkMeta: artworkMeta(work),
+          styleOverrides: {},
+        });
+        pages.push({
+          id: `page-plate-${plateNum}-essay`,
+          type: 'foreword',
+          layout: 'asymmetric-left',
+          kicker: `${kickerLabel} · Essay`,
+          heading: displayTitle,
+          subheading: [work.artist, work.date, work.medium].filter(Boolean).join(' · '),
+          body: richBody,
+          quote: work.wallText?.trim() || '',
+          quoteAuthor: editorName || '',
+          imageUrl: '',
+          imageUrlLarge: '',
+          artworkMeta: artworkMeta(work),
+          styleOverrides: {},
+          isContinuation: true,
+        });
+        i += 1;
+        plateNum += 1;
+        continue;
+      }
+    }
+
+    const bodyLines = [];
+    const wikiText = takeUniqueSummary(work);
+    if (wikiText) bodyLines.push(wikiText);
+    if (work.wallText?.trim()) bodyLines.push(work.wallText.trim());
+    const bodyText = bodyLines.join('\n\n');
+
+    const isFull = !isMonograph && plateNum % 3 === 0 && !work.wallText && !bodyText;
     pages.push({
       id: `page-plate-${plateNum}`,
       type: isFull ? 'plate-full' : 'plate-editorial',
@@ -326,17 +465,16 @@ export function autoComposePages({
             : plateNum % 2 === 1
               ? 'asymmetric-left'
               : 'asymmetric-right',
-      kicker: isCatalogue ? `Cat. ${String(plateNum).padStart(2, '0')}` : `Plate ${romanNumeral(plateNum)}`,
+      kicker: kickerLabel,
       heading: displayTitle,
-      subheading: [work.artist, work.date, seriesLine].filter(Boolean).join(' · '),
-      body: bodyLines.join('\n\n'),
+      subheading: subheadingText,
+      body: bodyText,
       quote: work.wallText?.trim() || '',
       quoteAuthor: editorName || '',
       imageUrl: work.imageUrl || '',
       imageUrlLarge: work.imageUrlLarge || '',
       artworkMeta: artworkMeta(work),
-      styleOverrides:
-        isAvant && plateNum % 4 === 0 ? { background: '#141210', textColor: '#f7f6f2' } : {},
+      styleOverrides: {},
     });
     i += 1;
     plateNum += 1;
@@ -373,7 +511,11 @@ export function autoComposePages({
     styleOverrides: {},
   });
 
-  return pages;
+  const preset = EDITORIAL_TEMPLATES[template] || EDITORIAL_TEMPLATES['luxury-editorial'];
+  return paginatePagesForReading(pages, {
+    typography: preset.typography,
+    printSpec: preset.printSpec,
+  });
 }
 
 export function createBlankPage(type = 'quote') {

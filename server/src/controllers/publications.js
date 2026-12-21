@@ -7,8 +7,13 @@ import { Follow } from '../models/Follow.js';
 import { Publication } from '../models/Publication.js';
 import { User, normalizeSettings } from '../models/User.js';
 import { UserArtwork, userArtworkImageUrl } from '../models/UserArtwork.js';
-import { fetchArtworkHistoricalContext } from '../services/artContextService.js';
 import {
+  fetchArtworkHistoricalContext,
+  splitCompleteSentences,
+  trimToEditorialSentences,
+} from '../services/artContextService.js';
+import {
+  createUsageTracker,
   generateGroundedEditorial,
   splitEditorialTitle,
 } from '../services/editorialAssistant.js';
@@ -17,8 +22,8 @@ import { ApiError } from '../utils/ApiError.js';
 
 const TEMPLATE_DEFAULTS = {
   'luxury-editorial': {
-    typography: { headingFont: 'playfair', bodyFont: 'inter', scale: 'generous' },
-    palette: { paper: '#fbf9f5', ink: '#141210', accent: '#a6844e', muted: '#6b6258' },
+    typography: { headingFont: 'didot', bodyFont: 'inter', scale: 'generous' },
+    palette: { paper: '#f7f9fc', ink: '#0f172a', accent: '#25538a', muted: '#52647a' },
     printSpec: {
       pageSize: 'ArtBook',
       bleedMm: 3,
@@ -29,8 +34,8 @@ const TEMPLATE_DEFAULTS = {
     },
   },
   'museum-catalogue': {
-    typography: { headingFont: 'cormorant', bodyFont: 'georgia', scale: 'classic' },
-    palette: { paper: '#f6f2e9', ink: '#1c1a18', accent: '#52606d', muted: '#625d56' },
+    typography: { headingFont: 'cormorant', bodyFont: 'garamond', scale: 'classic' },
+    palette: { paper: '#f1ece0', ink: '#1b2026', accent: '#3d5467', muted: '#59616a' },
     printSpec: {
       pageSize: 'A4',
       bleedMm: 3,
@@ -42,19 +47,19 @@ const TEMPLATE_DEFAULTS = {
   },
   'contemporary-journal': {
     typography: { headingFont: 'playfair', bodyFont: 'inter', scale: 'classic' },
-    palette: { paper: '#f4f0e8', ink: '#2b2622', accent: '#6b7456', muted: '#756d65' },
+    palette: { paper: '#f3efe7', ink: '#2d2823', accent: '#687357', muted: '#7d766d' },
     printSpec: {
       pageSize: 'Letter',
       bleedMm: 3,
-      marginMm: 20,
+      marginMm: 24,
       colorProfile: 'CMYK-SWOP',
       cropMarks: true,
       highResImages: true,
     },
   },
   'avant-garde': {
-    typography: { headingFont: 'didot', bodyFont: 'inter', scale: 'generous' },
-    palette: { paper: '#f7f6f2', ink: '#111010', accent: '#b84a39', muted: '#5c5855' },
+    typography: { headingFont: 'inter', bodyFont: 'inter', scale: 'generous' },
+    palette: { paper: '#f6f4ef', ink: '#101010', accent: '#c8432b', muted: '#524e4a' },
     printSpec: {
       pageSize: 'Square',
       bleedMm: 5,
@@ -174,8 +179,11 @@ async function hydrateExhibitionSources(exhibition, { withArtContext = false } =
       artworks.map((work) => fetchArtworkHistoricalContext(work))
     );
     artworks.forEach((work, idx) => {
+      work.summary = contexts[idx]?.summary || '';
+      work.extendedSummary = contexts[idx]?.extendedSummary || contexts[idx]?.summary || '';
       work.workSummary = contexts[idx]?.workSummary || '';
       work.artistSummary = contexts[idx]?.artistSummary || '';
+      work.sourceName = contexts[idx]?.sourceName || '';
       work.sourceUrl = contexts[idx]?.sourceUrl || '';
     });
   }
@@ -201,9 +209,10 @@ function plainSubdoc(value) {
 }
 
 function artworkMetaPayload(a) {
+  const { displayTitle } = splitEditorialTitle(a.title);
   return {
     itemKey: clamp(a.itemKey, 120),
-    title: clamp(a.title, 240),
+    title: clamp(displayTitle, 240),
     artist: clamp(a.artist, 200),
     date: clamp(a.date, 120),
     medium: clamp(a.medium, 300),
@@ -211,6 +220,145 @@ function artworkMetaPayload(a) {
     department: clamp(a.department, 160),
     wallText: clamp(a.wallText, 600),
   };
+}
+
+function splitServerBodyAtSentenceBoundary(text = '', maxChars = 460) {
+  const paragraphs = String(text || '')
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const units = [];
+  paragraphs.forEach((para, paragraphIndex) => {
+    splitCompleteSentences(para).forEach((s) => units.push({ paragraphIndex, text: s }));
+  });
+  if (units.length === 0) return { fitted: '', remainder: '' };
+
+  const fitted = [];
+  let len = 0;
+  let splitIdx = 0;
+  for (let idx = 0; idx < units.length; idx += 1) {
+    const u = units[idx];
+    const prev = fitted[fitted.length - 1];
+    const sep = !prev ? 0 : u.paragraphIndex !== prev.paragraphIndex ? 2 : 1;
+    if (fitted.length > 0 && len + sep + u.text.length > maxChars) break;
+    fitted.push(u);
+    len += sep + u.text.length;
+    splitIdx = idx + 1;
+  }
+
+  const joinUnits = (slice) => {
+    const groups = [];
+    let curIdx = null;
+    let parts = [];
+    for (const u of slice) {
+      if (curIdx !== null && u.paragraphIndex !== curIdx) {
+        groups.push(parts.join(' '));
+        parts = [];
+      }
+      curIdx = u.paragraphIndex;
+      parts.push(u.text);
+    }
+    if (parts.length) groups.push(parts.join(' '));
+    return groups.join('\n\n');
+  };
+
+  return {
+    fitted: joinUnits(fitted),
+    remainder: joinUnits(units.slice(splitIdx)),
+  };
+}
+
+function estimateServerPageBudget(page, template = 'luxury-editorial') {
+  const preset = TEMPLATE_DEFAULTS[template] || TEMPLATE_DEFAULTS['luxury-editorial'];
+  const pageSize = preset.printSpec?.pageSize || 'ArtBook';
+  const scale = preset.typography?.scale || 'classic';
+  const sizeFactor =
+    pageSize === 'Square' ? 0.72 : pageSize === 'Letter' ? 0.96 : pageSize === 'A4' ? 1.06 : 1;
+  const scaleFactor = scale === 'generous' ? 0.86 : scale === 'compact' ? 1.16 : 1;
+  const headingPenalty = Math.max(0, ((page.heading || '').length - 36) * 2.2);
+
+  let base = 480;
+  if (page.type === 'foreword') base = page.quote ? 560 : 720;
+  else if (page.type === 'voices') base = 520;
+  else if (page.type === 'plate-editorial') {
+    base = page.layout === 'monograph-spread' ? 310 : page.layout === 'centered-plate' ? 290 : 320;
+  } else if (page.type === 'diptych') base = 210;
+  else if (page.type === 'colophon') base = 460;
+  else return Infinity;
+
+  return Math.max(170, Math.round(base * sizeFactor * scaleFactor - headingPenalty));
+}
+
+function paginateServerPages(pages, template = 'luxury-editorial') {
+  const out = [];
+  for (const page of pages) {
+    if (
+      !page ||
+      page.type === 'cover' ||
+      page.type === 'toc' ||
+      page.type === 'plate-full' ||
+      page.type === 'quote' ||
+      !page.body?.trim()
+    ) {
+      out.push(page);
+      continue;
+    }
+
+    const firstBudget = estimateServerPageBudget(page, template);
+    if (page.body.trim().length <= firstBudget) {
+      out.push(page);
+      continue;
+    }
+
+    const { fitted, remainder } = splitServerBodyAtSentenceBoundary(page.body, firstBudget);
+    if (
+      !remainder ||
+      (remainder.length < 130 && page.body.trim().length <= Math.round(firstBudget * 1.24))
+    ) {
+      out.push(page);
+      continue;
+    }
+
+    out.push({
+      ...page,
+      body: fitted,
+      ...(page.type === 'foreword' ? { quote: '' } : {}),
+    });
+
+    const contBudget = estimateServerPageBudget(
+      { type: 'foreword', heading: page.heading, quote: '' },
+      template
+    );
+    let rest = remainder;
+    let part = 2;
+    while (rest && part <= 12) {
+      const split = splitServerBodyAtSentenceBoundary(rest, contBudget);
+      const isLast = !split.remainder;
+      out.push({
+        id: `${page.id}-cont-${part}`,
+        type: page.type === 'voices' ? 'voices' : 'foreword',
+        layout: 'asymmetric-left',
+        kicker: clamp(page.kicker ? `${page.kicker} · Cont.` : 'Continued', 120),
+        heading: clamp(page.heading || 'Continued', 200),
+        subheading: clamp(
+          part === 2
+            ? page.subheading || 'Continued'
+            : `${page.subheading ? `${page.subheading} · ` : ''}Part ${part}`,
+          260
+        ),
+        body: clamp(split.fitted, 6000),
+        quote: isLast && page.type === 'foreword' ? page.quote || '' : '',
+        quoteAuthor: page.quoteAuthor || '',
+        imageUrl: '',
+        imageUrlLarge: '',
+        artworkMeta: page.artworkMeta || null,
+        styleOverrides: {},
+      });
+      rest = split.remainder;
+      part += 1;
+    }
+  }
+  return out;
 }
 
 // Builds an initial curated multi-page editorial layout from exhibition data
@@ -278,12 +426,17 @@ function composeInitialPages({ title, subtitle, issueNumber, publicationDate, ed
     heading: clamp(foreword.heading, 200),
     subheading: clamp(`By ${editorName}`, 260),
     body: clamp(foreword.draft, 6000),
-    quote: clamp(exhibition.description ? exhibition.description.slice(0, 180) : '', 1000),
+    quote: clamp(
+      exhibition.description ? trimToEditorialSentences(exhibition.description, 1, 180) : '',
+      1000
+    ),
     quoteAuthor: clamp(editorName, 120),
     styleOverrides: {},
   });
 
   // Dynamic plate sequence: alternates asymmetric spreads, full-bleed plates, and diptych pairs
+  // Shared tracker ensures NO artist profile, art movement explanation, or sentence repeats across the issue.
+  const usedTracker = createUsageTracker();
   let i = 0;
   let plateNum = 1;
   while (i < artworks.length) {
@@ -297,24 +450,25 @@ function composeInitialPages({ title, subtitle, issueNumber, publicationDate, ed
       !next.wallText;
 
     if (canPair) {
-      const w1 = splitEditorialTitle(work.title);
-      const w2 = splitEditorialTitle(next.title);
+      const diptychEssay = generateGroundedEditorial({
+        mode: 'diptych_essay',
+        tone: template === 'museum-catalogue' ? 'scholarly' : 'editorial',
+        publication: { title, editorName },
+        exhibition,
+        artworks,
+        comments,
+        itemKey: work.itemKey,
+        secondaryItemKey: next.itemKey,
+        usedTracker,
+      });
       pages.push({
         id: `page-diptych-${plateNum}`,
         type: 'diptych',
         layout: 'split-50',
         kicker: `Plates ${romanNumeral(plateNum)} & ${romanNumeral(plateNum + 1)}`,
-        heading: clamp(`${w1.displayTitle} / ${w2.displayTitle}`, 200),
-        subheading: clamp([work.artist, next.artist].filter(Boolean).join(' · '), 260),
-        body: clamp(
-          [
-            work.medium && `${w1.displayTitle}: ${work.medium}${work.date ? ` (${work.date})` : ''}.`,
-            next.medium && `${w2.displayTitle}: ${next.medium}${next.date ? ` (${next.date})` : ''}.`,
-          ]
-            .filter(Boolean)
-            .join('\n\n'),
-          6000
-        ),
+        heading: clamp(diptychEssay.heading, 120),
+        subheading: '',
+        body: clamp(diptychEssay.draft, 6000),
         imageUrl: work.imageUrl,
         imageUrlLarge: work.imageUrlLarge,
         secondaryImageUrl: next.imageUrl,
@@ -336,12 +490,61 @@ function composeInitialPages({ title, subtitle, issueNumber, publicationDate, ed
       artworks,
       comments,
       itemKey: work.itemKey,
+      usedTracker,
     });
-    const { displayTitle, seriesLine } = splitEditorialTitle(work.title);
-    const subheadingText = [work.artist, work.date, seriesLine].filter(Boolean).join(' · ');
+    const { displayTitle } = splitEditorialTitle(work.title);
+    const subheadingText = [work.artist, work.date].filter(Boolean).join(' · ');
+    const kickerLabel =
+      template === 'museum-catalogue'
+        ? `Cat. ${String(plateNum).padStart(2, '0')}`
+        : `Plate ${romanNumeral(plateNum)}`;
+    const bodyText = clamp(essay.draft, 6000).trim();
+    const extendedBodyText = clamp(essay.extendedDraft || essay.draft, 6000).trim();
 
     const isMonographFeature = plateNum === 1;
-    const isFullPlate = !isMonographFeature && plateNum % 3 === 0 && !work.wallText;
+    const isLeftSpreadSlot = pages.length % 2 === 1;
+    const useFacingPlateEssaySpread =
+      !isMonographFeature &&
+      extendedBodyText.length >= 240 &&
+      ((template === 'luxury-editorial' && isLeftSpreadSlot) || extendedBodyText.length > 300);
+
+    if (useFacingPlateEssaySpread) {
+      pages.push({
+        id: `page-plate-${plateNum}`,
+        type: 'plate-full',
+        layout: 'full-bleed',
+        kicker: kickerLabel,
+        heading: clamp(displayTitle, 200),
+        subheading: clamp(subheadingText, 260),
+        body: '',
+        quote: '',
+        quoteAuthor: clamp(editorName, 120),
+        imageUrl: work.imageUrl,
+        imageUrlLarge: work.imageUrlLarge,
+        artworkMeta: artworkMetaPayload(work),
+        styleOverrides: {},
+      });
+      pages.push({
+        id: `page-plate-${plateNum}-essay`,
+        type: 'foreword',
+        layout: 'asymmetric-left',
+        kicker: clamp(`${kickerLabel} · Essay`, 120),
+        heading: clamp(displayTitle, 200),
+        subheading: clamp([work.artist, work.date, work.medium].filter(Boolean).join(' · '), 260),
+        body: extendedBodyText,
+        quote: clamp(work.wallText || '', 1000),
+        quoteAuthor: clamp(editorName, 120),
+        imageUrl: '',
+        imageUrlLarge: '',
+        artworkMeta: artworkMetaPayload(work),
+        styleOverrides: {},
+      });
+      i += 1;
+      plateNum += 1;
+      continue;
+    }
+
+    const isFullPlate = !isMonographFeature && plateNum % 3 === 0 && !work.wallText && !bodyText;
     pages.push({
       id: `page-plate-${plateNum}`,
       type: isFullPlate ? 'plate-full' : 'plate-editorial',
@@ -352,12 +555,12 @@ function composeInitialPages({ title, subtitle, issueNumber, publicationDate, ed
           : plateNum % 2 === 1
             ? 'asymmetric-left'
             : 'asymmetric-right',
-      kicker: `Plate ${romanNumeral(plateNum)}`,
+      kicker: kickerLabel,
       heading: clamp(displayTitle, 200),
       subheading: clamp(subheadingText, 260),
-      body: clamp(essay.draft, 6000),
+      body: bodyText,
       quote: clamp(work.wallText || '', 1000),
-      quoteAuthor: clamp(work.wallText ? editorName : editorName, 120),
+      quoteAuthor: clamp(editorName, 120),
       imageUrl: work.imageUrl,
       imageUrlLarge: work.imageUrlLarge,
       artworkMeta: artworkMetaPayload(work),
@@ -404,7 +607,7 @@ function composeInitialPages({ title, subtitle, issueNumber, publicationDate, ed
     styleOverrides: {},
   });
 
-  return { pages, coverWork };
+  return { pages: paginateServerPages(pages, template), coverWork };
 }
 
 function serializeSummary(pub) {
@@ -443,7 +646,9 @@ export async function createPublication(req, res) {
   const pubTitle = clamp(customTitle || exhibition.title || 'Untitled Edition', 120);
   const pubSubtitle = clamp(
     subtitle ||
-      (exhibition.description ? exhibition.description.slice(0, 140) : 'An Exhibition Monograph'),
+      (exhibition.description
+        ? trimToEditorialSentences(exhibition.description, 1, 140)
+        : 'An Exhibition Monograph'),
     200
   );
   const pubIssue = clamp(issueNumber || `Issue No. ${String(existingCount + 1).padStart(2, '0')}`, 40);
