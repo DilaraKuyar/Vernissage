@@ -1,6 +1,16 @@
-// Zod schemas for the public curator page (/api/curators/:username).
+// Zod schemas for curator search and public curator pages (/api/curators).
 import { z } from 'zod';
 import { limitField, pageField } from './common.js';
+
+export const searchCuratorsQuerySchema = z.object({
+  q: z
+    .string()
+    .trim()
+    .max(60, 'Search query is too long')
+    .optional()
+    .default(''),
+  limit: limitField(20, 8),
+});
 
 export const curatorParamsSchema = z.object({
   username: z

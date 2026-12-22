@@ -24,6 +24,119 @@ function isSelfOrAdmin(viewer, target) {
   return viewer.role === 'admin' || viewer._id.toString() === target._id.toString();
 }
 
+function escapeRegex(str = '') {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// GET /api/curators?q&limit -> { items: CuratorSearchCard[] }
+// Instagram-style live people search: matches username (exact -> prefix -> substring) and bio,
+// respects account activation & profileVisibility, and returns follower/exhibition counts + follow state.
+export async function searchCurators(req, res) {
+  const rawQuery = (req.validated.query.q || '').trim().replace(/^@+/, '');
+  const limit = req.validated.query.limit || 8;
+  const viewerId = req.user?._id?.toString() || null;
+  const isAdmin = req.user?.role === 'admin';
+
+  const baseFilter = { isActive: { $ne: false } };
+  if (!isAdmin) {
+    baseFilter.$and = [
+      {
+        $or: [
+          { 'settings.profileVisibility': { $ne: 'private' } },
+          ...(viewerId ? [{ _id: req.user._id }] : []),
+        ],
+      },
+    ];
+  }
+
+  let candidates = [];
+  if (rawQuery) {
+    const rx = new RegExp(escapeRegex(rawQuery), 'i');
+    const queryFilter = {
+      ...baseFilter,
+      $or: [{ username: rx }, { bio: rx }],
+    };
+    candidates = await User.find(queryFilter)
+      .select('username bio createdAt settings avatar.updatedAt')
+      .limit(limit * 4)
+      .lean();
+
+    const qLower = rawQuery.toLowerCase();
+    const scoreOf = (u) => {
+      const uname = (u.username || '').toLowerCase();
+      if (uname === qLower) return 0;
+      if (uname.startsWith(qLower)) return 1;
+      if (uname.includes(qLower)) return 2;
+      return 3;
+    };
+    candidates.sort((a, b) => {
+      const diff = scoreOf(a) - scoreOf(b);
+      if (diff !== 0) return diff;
+      return (a.username || '').localeCompare(b.username || '');
+    });
+    candidates = candidates.slice(0, limit);
+  } else {
+    // Suggested curators when search input is focused with empty query (exclude self)
+    const suggestFilter = {
+      ...baseFilter,
+      ...(viewerId ? { _id: { $ne: req.user._id } } : {}),
+    };
+    candidates = await User.find(suggestFilter)
+      .select('username bio createdAt settings avatar.updatedAt')
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .lean();
+  }
+
+  if (candidates.length === 0) {
+    return res.json({ items: [] });
+  }
+
+  const ids = candidates.map((u) => u._id);
+  const [followerAgg, exhibitionAgg, myFollows] = await Promise.all([
+    Follow.aggregate([
+      { $match: { following: { $in: ids } } },
+      { $group: { _id: '$following', count: { $sum: 1 } } },
+    ]),
+    Exhibition.aggregate([
+      { $match: { owner: { $in: ids }, status: 'published', ...PUBLIC_VISIBILITY_FILTER } },
+      { $group: { _id: '$owner', count: { $sum: 1 } } },
+    ]),
+    viewerId
+      ? Follow.find({ follower: req.user._id, following: { $in: ids } })
+          .select('following')
+          .lean()
+      : [],
+  ]);
+
+  const followersMap = new Map(followerAgg.map((r) => [r._id.toString(), r.count]));
+  const exhibitionsMap = new Map(exhibitionAgg.map((r) => [r._id.toString(), r.count]));
+  const followingSet = new Set(myFollows.map((f) => f.following.toString()));
+
+  const items = candidates.map((u) => {
+    const idStr = u._id.toString();
+    const settings = normalizeSettings(u.settings);
+    const isSelf = Boolean(viewerId && idStr === viewerId);
+    const isFollowing = followingSet.has(idStr);
+    const hideBio = !isSelf && !isAdmin && settings.profileVisibility === 'followers' && !isFollowing;
+
+    return {
+      _id: u._id,
+      username: u.username,
+      bio: hideBio ? '' : (u.bio ?? ''),
+      avatarUrl: avatarUrlOf(u),
+      followersCount: followersMap.get(idStr) ?? 0,
+      exhibitionsCount: exhibitionsMap.get(idStr) ?? 0,
+      isFollowing,
+      isSelf,
+      allowFollows: settings.allowFollows,
+      profileVisibility: settings.profileVisibility,
+    };
+  });
+
+  res.json({ items });
+}
+
 // GET /api/curators/:username?page&limit
 export async function getCurator(req, res) {
   const { username } = req.validated.params;

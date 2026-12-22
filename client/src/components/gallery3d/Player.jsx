@@ -57,7 +57,14 @@ function anyPressed(pressed, codes) {
   return codes.some((code) => pressed.has(code));
 }
 
-export default function Player({ active, pointerLockEnabled, controlsRef, onLock, onUnlock }) {
+export default function Player({
+  active,
+  pointerLockEnabled,
+  controlsRef,
+  walkingSound,
+  onLock,
+  onUnlock,
+}) {
   const camera = useThree((state) => state.camera);
   const pressed = useRef(new Set());
   const bob = useRef({ phase: 0, offset: 0 });
@@ -84,27 +91,33 @@ export default function Player({ active, pointerLockEnabled, controlsRef, onLock
   }, []);
 
   useEffect(() => {
-    if (!active) pressed.current.clear();
-  }, [active]);
+    if (!active) {
+      pressed.current.clear();
+      walkingSound?.tick('player', false, false, 0.1);
+    }
+  }, [active, walkingSound]);
 
   useFrame((_, rawDelta) => {
+    const delta = Math.min(rawDelta, 0.1);
     if (!active) {
       bob.current.offset = 0;
+      walkingSound?.tick('player', false, false, delta);
       return;
     }
-    const delta = Math.min(rawDelta, 0.1);
     const keys = pressed.current;
     const inputZ =
       (anyPressed(keys, FORWARD_KEYS) ? 1 : 0) - (anyPressed(keys, BACKWARD_KEYS) ? 1 : 0);
     const inputX = (anyPressed(keys, RIGHT_KEYS) ? 1 : 0) - (anyPressed(keys, LEFT_KEYS) ? 1 : 0);
     const isMoving = inputX !== 0 || inputZ !== 0;
+    const isRunning = anyPressed(keys, RUN_KEYS);
+    let actuallyMoved = false;
 
     if (isMoving) {
       camera.getWorldDirection(forward);
       forward.y = 0;
       forward.normalize();
       right.set(-forward.z, 0, forward.x);
-      const speed = WALK_SPEED * (anyPressed(keys, RUN_KEYS) ? RUN_MULTIPLIER : 1);
+      const speed = WALK_SPEED * (isRunning ? RUN_MULTIPLIER : 1);
       move
         .set(0, 0, 0)
         .addScaledVector(forward, inputZ)
@@ -112,14 +125,12 @@ export default function Player({ active, pointerLockEnabled, controlsRef, onLock
         .normalize()
         .multiplyScalar(speed * delta);
 
-      const [x, z] = constrainPosition(
-        camera.position.x + move.x,
-        camera.position.z + move.z,
-        camera.position.x,
-        camera.position.z
-      );
+      const prevX = camera.position.x;
+      const prevZ = camera.position.z;
+      const [x, z] = constrainPosition(prevX + move.x, prevZ + move.z, prevX, prevZ);
       camera.position.x = x;
       camera.position.z = z;
+      actuallyMoved = Math.hypot(x - prevX, z - prevZ) > 0.001;
 
       bob.current.phase += delta * HEAD_BOB_FREQUENCY * (speed / WALK_SPEED);
       bob.current.offset = Math.sin(bob.current.phase) * HEAD_BOB_AMPLITUDE;
@@ -127,6 +138,7 @@ export default function Player({ active, pointerLockEnabled, controlsRef, onLock
       bob.current.offset = MathUtils.damp(bob.current.offset, 0, 8, delta);
     }
     camera.position.y = EYE_HEIGHT + bob.current.offset;
+    walkingSound?.tick('player', actuallyMoved, isRunning, delta);
   });
 
   if (!pointerLockEnabled) return null;

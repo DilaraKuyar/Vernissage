@@ -5,6 +5,7 @@ import { Exhibition, MIN_ITEMS_TO_PUBLISH } from '../models/Exhibition.js';
 import { Follow } from '../models/Follow.js';
 import { Like } from '../models/Like.js';
 import { Notification } from '../models/Notification.js';
+import { Publication } from '../models/Publication.js';
 import { Reaction } from '../models/Reaction.js';
 import { User } from '../models/User.js';
 import { UserArtwork } from '../models/UserArtwork.js';
@@ -87,6 +88,7 @@ export async function deleteUserWithContent(user) {
   );
   await UserArtwork.deleteMany({ _id: { $in: photos } });
   await UserCollection.deleteMany({ owner: user._id });
+  await Publication.deleteMany({ owner: user._id });
   await Follow.deleteMany({ $or: [{ follower: user._id }, { following: user._id }] });
   await Notification.deleteMany({ $or: [{ recipient: user._id }, { actor: user._id }] });
   await deleteActivityOfUser(user._id);

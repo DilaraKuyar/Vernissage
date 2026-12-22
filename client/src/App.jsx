@@ -12,6 +12,7 @@ import ArtworkPage from './pages/ArtworkPage.jsx';
 import CollectionPage from './pages/CollectionPage.jsx';
 import CollectionsPage, { CollectionDetailPage } from './pages/CollectionsPage.jsx';
 import CuratorPage from './pages/CuratorPage.jsx';
+import EditorialStudioPage from './pages/EditorialStudioPage.jsx';
 import EditorPage from './pages/EditorPage.jsx';
 import ExhibitionPage from './pages/ExhibitionPage.jsx';
 import { usePreventFileDrop } from './hooks/usePreventFileDrop.js';
@@ -23,6 +24,7 @@ import MyExhibitionsPage from './pages/MyExhibitionsPage.jsx';
 import NotificationsPage from './pages/NotificationsPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
 import ProfilePage from './pages/ProfilePage.jsx';
+import PublicationReaderPage from './pages/PublicationReaderPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
 
 function Layout() {
@@ -125,6 +127,23 @@ export default function App() {
             </ProtectedRoute>
           }
         />
+        <Route
+          path="exhibitions/:exhibitionId/publish"
+          element={
+            <ProtectedRoute>
+              <EditorialStudioPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="studio/:publicationId"
+          element={
+            <ProtectedRoute>
+              <EditorialStudioPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route path="publications/:id" element={<PublicationReaderPage />} />
         <Route
           path="me"
           element={

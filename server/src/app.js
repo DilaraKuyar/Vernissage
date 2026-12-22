@@ -14,6 +14,7 @@ import commentRoutes from './routes/comments.js';
 import curatorRoutes from './routes/curators.js';
 import exhibitionRoutes from './routes/exhibitions.js';
 import notificationRoutes from './routes/notifications.js';
+import publicationRoutes from './routes/publications.js';
 import userArtworkRoutes from './routes/userArtworks.js';
 import userRoutes from './routes/users.js';
 
@@ -49,6 +50,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/collection', collectionRoutes);
 app.use('/api/collections', userCollectionRoutes);
 app.use('/api/exhibitions', exhibitionRoutes);
+app.use('/api/publications', publicationRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/comments', commentRoutes);
 app.use('/api/user-artworks', userArtworkRoutes);

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as authApi from '../api/auth.js';
+import * as curatorsApi from '../api/curators.js';
 import { AUTH_EXPIRED_EVENT, TOKEN_KEY } from '../api/http.js';
 import AdminRoute from '../components/layout/AdminRoute.jsx';
 import Navbar from '../components/layout/Navbar.jsx';
@@ -15,6 +16,12 @@ vi.mock('../api/auth.js', () => ({
   me: vi.fn(),
   login: vi.fn(),
   register: vi.fn(),
+}));
+
+vi.mock('../api/curators.js', () => ({
+  searchCurators: vi.fn().mockResolvedValue([]),
+  followCurator: vi.fn().mockResolvedValue({ following: true, followersCount: 1 }),
+  unfollowCurator: vi.fn().mockResolvedValue({ following: false, followersCount: 0 }),
 }));
 
 function LocationEcho() {
@@ -160,13 +167,26 @@ describe('AuthProvider', () => {
 });
 
 describe('Navbar', () => {
-  it('submits quick search to /explore?q= and opens the profile dropdown card', async () => {
+  it('searches people live like Instagram, navigates to /curators/:username, and opens the profile dropdown', async () => {
     const user = userEvent.setup();
     const logout = vi.fn();
+    curatorsApi.searchCurators.mockResolvedValue([
+      {
+        _id: 'u-miray',
+        username: 'miray',
+        bio: 'Curating light and form',
+        avatarUrl: null,
+        followersCount: 12,
+        exhibitionsCount: 3,
+        isFollowing: false,
+        isSelf: false,
+        allowFollows: true,
+      },
+    ]);
 
-    function ExploreEcho() {
+    function CuratorEcho() {
       const location = useLocation();
-      return <span data-testid="explore-url">{`${location.pathname}${location.search}`}</span>;
+      return <span data-testid="curator-url">{location.pathname}</span>;
     }
 
     render(
@@ -177,15 +197,18 @@ describe('Navbar', () => {
           <Navbar />
           <Routes>
             <Route path="/" element={<p>Home</p>} />
-            <Route path="/explore" element={<ExploreEcho />} />
+            <Route path="/curators/:username" element={<CuratorEcho />} />
           </Routes>
         </AuthContext>
       </MemoryRouter>
     );
 
-    const searchInput = screen.getByLabelText('Search exhibitions');
-    await user.type(searchInput, 'monet{Enter}');
-    expect(await screen.findByTestId('explore-url')).toHaveTextContent('/explore?q=monet');
+    const searchInput = screen.getByLabelText('Search people');
+    await user.type(searchInput, 'miray');
+    const resultRow = await screen.findByText('@miray');
+    expect(resultRow).toBeInTheDocument();
+    await user.click(resultRow);
+    expect(await screen.findByTestId('curator-url')).toHaveTextContent('/curators/miray');
 
     await user.click(screen.getByRole('button', { name: /account menu for dilara/i }));
     expect(screen.getByRole('menuitem', { name: 'My Exhibitions' })).toHaveAttribute('href', '/me');

@@ -137,7 +137,7 @@ function quaternionLookingAt(pose) {
 // framing: { sheet, top, bottom } - sheet: the info panel is a bottom sheet; top/bottom: pixels of the room
 // covered by the top buttons and the (compact) sheet. A change while the camera is still gliding updates where it
 // lands; after it has landed the camera stays put.
-export default function CameraRig({ focusedSlot, returnHome, framing }) {
+export default function CameraRig({ focusedSlot, returnHome, framing, walkingSound }) {
   const camera = useThree((state) => state.camera);
   const size = useThree((state) => state.size);
   const animation = useRef(null);
@@ -166,6 +166,10 @@ export default function CameraRig({ focusedSlot, returnHome, framing }) {
       return;
     }
 
+    const travelDistance = Math.hypot(
+      target.position.x - camera.position.x,
+      target.position.z - camera.position.z
+    );
     animation.current = {
       fromPosition: camera.position.clone(),
       fromQuaternion: camera.quaternion.clone(),
@@ -173,18 +177,28 @@ export default function CameraRig({ focusedSlot, returnHome, framing }) {
       toQuaternion: quaternionLookingAt(target),
       duration: target.duration,
       focus: Boolean(target.focus),
+      travelDistance,
       progress: 0,
     };
   }, [focusedSlot, returnHome, camera, size]);
 
   useFrame((_, delta) => {
     const anim = animation.current;
-    if (!anim) return;
+    if (!anim) {
+      walkingSound?.tick('tour', false, false, delta);
+      return;
+    }
     anim.progress = Math.min(1, anim.progress + delta / anim.duration);
     const eased = easeInOutCubic(anim.progress);
     camera.position.lerpVectors(anim.fromPosition, anim.toPosition, eased);
     camera.quaternion.slerpQuaternions(anim.fromQuaternion, anim.toQuaternion, eased);
-    if (anim.progress >= 1) animation.current = null;
+    const isWalkingAcrossRoom =
+      anim.travelDistance > 0.4 && anim.progress > 0.04 && anim.progress < 0.92;
+    walkingSound?.tick('tour', isWalkingAcrossRoom, false, delta);
+    if (anim.progress >= 1) {
+      animation.current = null;
+      walkingSound?.tick('tour', false, false, delta);
+    }
   });
 
   return null;

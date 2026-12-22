@@ -10,6 +10,7 @@ import AccessibilityModal from '../ui/AccessibilityModal.jsx';
 import Avatar from '../ui/Avatar.jsx';
 import Modal from '../ui/Modal.jsx';
 import NotificationBell from '../social/NotificationBell.jsx';
+import PeopleSearch from './PeopleSearch.jsx';
 
 function MenuIcon({ open }) {
   return (
@@ -23,24 +24,6 @@ function MenuIcon({ open }) {
       strokeLinecap="round"
     >
       {open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
-    </svg>
-  );
-}
-
-function SearchIcon({ className = 'size-4' }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      className={className}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <circle cx="11" cy="11" r="6.5" />
-      <path d="m16 16 4.5 4.5" />
     </svg>
   );
 }
@@ -83,7 +66,6 @@ export default function Navbar() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [a11yOpen, setA11yOpen] = useState(false);
-  const [quickQuery, setQuickQuery] = useState('');
   const [scrolled, setScrolled] = useState(false);
 
   const isHome = location.pathname === '/';
@@ -133,13 +115,6 @@ export default function Navbar() {
       navigate('/');
       logout();
     });
-  }
-
-  function handleQuickSearch(event) {
-    event.preventDefault();
-    const trimmed = quickQuery.trim();
-    setMenuOpen(false);
-    navigate(trimmed ? `/explore?q=${encodeURIComponent(trimmed)}` : '/explore');
   }
 
   function desktopLinkClass({ isActive }) {
@@ -203,30 +178,9 @@ export default function Navbar() {
           ))}
         </ul>
 
-        {/* Right: slim search + account */}
+        {/* Right: Instagram-style live people search + account */}
         <div className="ml-auto hidden items-center gap-4 lg:flex">
-          <form role="search" onSubmit={handleQuickSearch} className="relative">
-            <span
-              className={`pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 ${
-                overHero ? 'text-ivory/70' : 'text-ink-soft'
-              }`}
-            >
-              <SearchIcon className="size-3.5" />
-            </span>
-            <input
-              type="search"
-              value={quickQuery}
-              onChange={(e) => setQuickQuery(e.target.value)}
-              placeholder="Search exhibitions…"
-              aria-label="Search exhibitions"
-              maxLength={100}
-              className={`w-44 border-b bg-transparent py-1 pr-2 pl-8 text-sm transition-all focus:w-56 focus:outline-none ${
-                overHero
-                  ? 'border-ivory/35 text-ivory placeholder:text-ivory/65 focus:border-ivory'
-                  : 'border-ink/20 text-ink placeholder:text-ink-soft/65 focus:border-antique-gold'
-              }`}
-            />
-          </form>
+          <PeopleSearch overHero={overHero} variant="desktop" />
 
           <button
             type="button"
@@ -320,6 +274,13 @@ export default function Navbar() {
                       className="block rounded-lg px-3 py-2 text-sm text-ink transition-colors hover:bg-sand/60"
                     >
                       My Exhibitions
+                    </Link>
+                    <Link
+                      to="/me?tab=publications"
+                      role="menuitem"
+                      className="block rounded-lg px-3 py-2 text-sm text-ink transition-colors hover:bg-sand/60"
+                    >
+                      Publications
                     </Link>
                     <Link
                       to="/collections"
@@ -424,20 +385,10 @@ export default function Navbar() {
           id={menuId}
           className="border-t border-ink/10 bg-ivory/98 pr-[max(1rem,env(safe-area-inset-right))] pb-4 pl-[max(1rem,env(safe-area-inset-left))] text-ink backdrop-blur-md lg:hidden"
         >
-          <form role="search" onSubmit={handleQuickSearch} className="relative pt-3 pb-2">
-            <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 pt-1 text-ink-soft">
-              <SearchIcon className="size-4" />
-            </span>
-            <input
-              type="search"
-              value={quickQuery}
-              onChange={(e) => setQuickQuery(e.target.value)}
-              placeholder="Search exhibitions…"
-              aria-label="Search exhibitions"
-              maxLength={100}
-              className="w-full rounded-lg border border-ink/15 bg-sand/40 py-2 pr-3 pl-9 text-sm text-ink placeholder:text-ink-soft/70 focus:border-antique-gold focus:outline-none"
-            />
-          </form>
+          <PeopleSearch
+            variant="mobile"
+            onSelectPerson={() => setMenuOpen(false)}
+          />
 
           <ul className="space-y-0.5 pt-1">
             {navLinks.map((link) => (
@@ -488,6 +439,12 @@ export default function Navbar() {
                   <NavLink to="/me" end className={mobileLinkClass}>
                     My Exhibitions
                   </NavLink>
+                  <Link
+                    to="/me?tab=publications"
+                    className="block rounded-lg px-3 py-2.5 text-sm font-medium text-ink-soft hover:bg-sand/50 hover:text-ink"
+                  >
+                    Publications
+                  </Link>
                   <NavLink to="/collections" className={mobileLinkClass}>
                     My Collections
                   </NavLink>
