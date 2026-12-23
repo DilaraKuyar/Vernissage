@@ -1,5 +1,8 @@
 // Content for seedShowcase.js: fictional curators, their exhibitions and the conversation around them.
-// Every person here is invented (usernames are made up, emails use example.com). The artworks are real
+// Every person here is invented (names are made up, emails use example.com). `key` is only used inside these
+// scripts; it is also the username the account had before it got a real-looking name (see
+// updateShowcaseUsers.js). `avatar` is a square detail of a Met artwork without people in it (see
+// showcaseAvatars.js). The artworks are real
 // public-domain objects from The Met, picked by hand for each exhibition and checked against the Met API
 // (public domain, has an image, no "Style of" / "Follower of" attribution). Wall texts are keyed by
 // metObjectId so they always sit next to the artwork they describe.
@@ -32,8 +35,10 @@ export const ADMIN = {
 
 export const CURATOR = {
   key: 'demo_curator',
-  username: 'demo_curator',
+  username: 'Clara Whitcombe',
   bio: 'Light through a window, in Delft or in Paris. I build small shows about quiet rooms, still tables and the women who sat in them.',
+  // Renoir, Still Life with Peaches and Grapes
+  avatar: { metObjectId: 437428, crop: { x: 0.17, y: 0.2, size: 0.5 } },
   tastes: ['impressionism', 'dutch'],
   joinedDaysAgo: 27,
 };
@@ -42,91 +47,151 @@ export const CURATOR = {
 export const USERS = [
   {
     key: 'chiaroscuro_hours',
+    username: 'Matteo Ferrantini',
+    email: 'matteo.ferrantini@example.com',
     bio: 'Candlelight, deep shadow and a hand reaching out of the dark. Baroque painting is my whole personality.',
+    // De Heem, Still Life with a Glass and Oysters
+    avatar: { metObjectId: 436636, crop: { x: 0.22, y: 0.11, size: 0.62 } },
     tastes: ['baroque'],
     joinedDaysAgo: 26,
   },
   {
     key: 'cypress_and_wheat',
+    username: 'Julien Maresquel',
+    email: 'julien.maresquel@example.com',
     bio: 'Thick paint, loud color, no apologies. I mostly write about Van Gogh, Cezanne and the painters who came after the Impressionists.',
+    // Van Gogh, Cypresses
+    avatar: { metObjectId: 437980, crop: { x: 0.36, y: 0.03, size: 0.6 } },
     tastes: ['postimp'],
     joinedDaysAgo: 26,
   },
   {
     key: 'plein_air_mornings',
+    username: 'Elif Sarman',
+    email: 'elif.sarman@example.com',
     bio: 'Early trains to the river, a folding stool, and the Impressionists for company.',
+    // Pissarro, Poplars, Eragny
+    avatar: { metObjectId: 437307, crop: { x: 0.25, y: 0.06, size: 0.62 } },
     tastes: ['impressionism'],
     joinedDaysAgo: 25,
   },
   {
     key: 'floating_world_prints',
+    username: 'Haruka Minobe',
+    email: 'haruka.minobe@example.com',
     bio: 'Woodblock prints from Edo: waves, actors, courtesans, rain. I could look at Hokusai all day and sometimes do.',
+    // Hiroshige, Camellia and Bird
+    avatar: { metObjectId: 36719, crop: { x: 0.38, y: 0.1, size: 0.55 } },
     tastes: ['ukiyoe'],
     joinedDaysAgo: 25,
   },
   {
     key: 'tempera_and_gold',
+    username: 'Zeynep Aldemir',
+    email: 'zeynep.aldemir@example.com',
     bio: 'Gold ground, egg tempera and the first painted faces that look back at you. Early Renaissance, north and south of the Alps.',
+    // Length of velvet, 16th century
+    avatar: { metObjectId: 227208, crop: { x: 0.08, y: 0.36, size: 0.8 } },
     tastes: ['renaissance'],
     joinedDaysAgo: 24,
   },
   {
     key: 'tulip_ledger',
+    username: 'Pieter Hoekwater',
+    email: 'pieter.hoekwater@example.com',
     bio: 'Dutch Golden Age interiors, portraits and skies. Give me a black-and-white tiled floor and I am happy.',
+    // Bosschaert, Bouquet of Flowers in a Roemer
+    avatar: { metObjectId: 922227, crop: { x: 0.16, y: 0.12, size: 0.6 } },
     tastes: ['dutch'],
     joinedDaysAgo: 24,
   },
   {
     key: 'stormlight_wanderer',
+    username: 'Annika Reinholt',
+    email: 'annika.reinholt@example.com',
     bio: 'Shipwrecks, moonlight, volcanoes, feelings. Romantic painting from Dresden to Paris.',
+    // Balke, The North Cape by Moonlight
+    avatar: { metObjectId: 441379, crop: { x: 0.28, y: 0.03, size: 0.34 } },
     tastes: ['romanticism'],
     joinedDaysAgo: 23,
   },
   {
     key: 'nile_reed_notes',
+    username: 'Salma Gharib',
+    email: 'salma.gharib@example.com',
     bio: 'Ancient Egypt, mostly the small things: amulets, shabtis, faience animals and the people who made them.',
+    // Hippopotamus ("William")
+    avatar: { metObjectId: 544227, crop: { x: 0.1, y: 0.28, size: 0.82 } },
     tastes: ['egypt'],
     joinedDaysAgo: 23,
   },
   {
     key: 'red_figure_rooms',
+    username: 'Kerem Soydan',
+    email: 'kerem.soydan@example.com',
     bio: 'Greek vases and marble. I like reading the myths painted around a pot one figure at a time.',
+    // Terracotta owl skyphos
+    avatar: { metObjectId: 257599, crop: { x: 0.33, y: 0.27, size: 0.42 } },
     tastes: ['greek'],
     joinedDaysAgo: 22,
   },
   {
     key: 'whiplash_line',
+    username: 'Odette Vanmarcke',
+    email: 'odette.vanmarcke@example.com',
     bio: 'Iridescent glass, curling stems, dragonfly wings. Art Nouveau in every material it touched.',
+    // Galle, "Autumn Crocus" Vase
+    avatar: { metObjectId: 483825, crop: { x: 0.2, y: 0.1, size: 0.6 } },
     tastes: ['nouveau'],
     joinedDaysAgo: 22,
   },
   {
     key: 'hudson_river_haze',
+    username: 'Caleb Thornbury',
+    email: 'caleb.thornbury@example.com',
     bio: 'American painting from Copley to Sargent, with a soft spot for the Hudson River School and its enormous skies.',
+    // Kensett, October in the Marshes
+    avatar: { metObjectId: 11317, crop: { x: 0.42, y: 0.2, size: 0.45 } },
     tastes: ['american'],
     joinedDaysAgo: 25,
   },
   {
     key: 'wave_and_brushstroke',
+    username: 'Melis Karaman',
+    email: 'melis.karaman@example.com',
     bio: 'Where Edo prints meet Paris painting. Japonisme, Hiroshige, Van Gogh, and the conversation between them.',
+    // Hokusai, Under the Wave off Kanagawa
+    avatar: { metObjectId: 45434, crop: { x: 0.22, y: 0.05, size: 0.4 } },
     tastes: ['ukiyoe', 'postimp'],
     joinedDaysAgo: 21,
   },
   {
     key: 'marble_and_tempera',
+    username: 'Lucia Benedettini',
+    email: 'lucia.benedettini@example.com',
     bio: 'Ancient sculpture and the Renaissance painters who studied it. Gods in stone and gods in oil.',
+    // Capital with Acanthus Leaves
+    avatar: { metObjectId: 453855, crop: { x: 0.2, y: 0.1, size: 0.65 } },
     tastes: ['renaissance', 'greek'],
     joinedDaysAgo: 20,
   },
   {
     key: 'line_and_nerve',
+    username: 'Tobias Wieninger',
+    email: 'tobias.wieninger@example.com',
     bio: 'Vienna 1900 and the years that broke it open. Klimt, Schiele, glass, posters and early modern painting.',
+    // Schiele, Street Cart (the umbrella)
+    avatar: { metObjectId: 483445, crop: { x: 0.03, y: 0.13, size: 0.4 } },
     tastes: ['nouveau', 'modern'],
     joinedDaysAgo: 19,
   },
   {
     key: 'salt_and_varnish',
+    username: 'Fergus Tulloch',
+    email: 'fergus.tulloch@example.com',
     bio: 'Sea painters on both sides of the Atlantic: Turner, Homer, Lane. Romantic storms and American harbors.',
+    // Homer, Northeaster
+    avatar: { metObjectId: 11130, crop: { x: 0.3, y: 0.12, size: 0.58 } },
     tastes: ['romanticism', 'american'],
     joinedDaysAgo: 18,
   },

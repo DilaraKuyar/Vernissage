@@ -169,13 +169,18 @@ async function countAll() {
 
 // Finds the live exhibitions and works out what has to change. Changes nothing.
 async function buildPlan() {
+  // The live username is the name from showcaseData.js, or still the key (before updateShowcaseUsers.js ran)
+  const keyOf = new Map(
+    [CURATOR, ...USERS].flatMap((u) => [
+      [u.username, u.key],
+      [u.key, u.key],
+    ])
+  );
   const owners = new Map(
-    (
-      await User.find(
-        { username: { $in: [CURATOR, ...USERS].map((u) => u.username || u.key) } },
-        'username'
-      ).lean()
-    ).map((u) => [u.username, u])
+    (await User.find({ username: { $in: [...keyOf.keys()] } }, 'username').lean()).map((u) => [
+      keyOf.get(u.username),
+      u,
+    ])
   );
 
   const found = [];

@@ -16,7 +16,8 @@
 //      Met, one request at a time with a pause in between. On a 403 it waits at least 65 s and tries again.
 //      Artworks the Met no longer offers are replaced by the exhibition's spares. Everything loaded is kept in the
 //      Artwork cache, so if the script stops here, running it again continues where it left off.
-//      Nothing else in the database has been changed at this point.
+//      Nothing else in the database has been changed at this point. Then it crops the profile pictures from
+//      Met artworks (showcaseAvatars.js).
 //   2. Backs up every collection to server/backups/backup-<date>-<database>.json (Extended JSON, readable
 //      back with EJSON.parse) and checks the file. If the backup fails, the script stops and deletes nothing.
 //   3. Empties every collection except artworks, then creates the showcase data. Random choices use a fixed
@@ -37,6 +38,7 @@ import { Reaction, REACTION_TYPES } from '../models/Reaction.js';
 import { User } from '../models/User.js';
 import { UserArtwork } from '../models/UserArtwork.js';
 import { UserCollection } from '../models/UserCollection.js';
+import { renderAvatars } from './showcaseAvatars.js';
 import { ADMIN, CURATOR, EXHIBITIONS, FEATURED, RELATED, USERS } from './showcaseData.js';
 import {
   backupDatabase,
@@ -128,8 +130,12 @@ function validateContent() {
   for (const user of [ADMIN, CURATOR, ...USERS]) {
     if (user.bio.length > 200) errors.push(`${user.key}: bio is longer than 200 characters`);
     if (nonAscii.test(user.bio)) errors.push(`${user.key}: bio has non-ASCII characters`);
-    if (!/^[a-z0-9_]{3,30}$/.test(user.username || user.key))
+    if (user === ADMIN) continue; // no made-up name, email comes from .env
+    if (!/^[A-Za-z]+( [A-Za-z]+)+$/.test(user.username) || user.username.length > 30)
       errors.push(`${user.key}: bad username`);
+    if (user !== CURATOR && !/^[a-z]+(\.[a-z]+)+@example\.com$/.test(user.email || ''))
+      errors.push(`${user.key}: bad email`);
+    if (!user.avatar) errors.push(`${user.key}: no avatar`);
   }
   for (const ex of EXHIBITIONS) {
     const owner = people.get(ex.owner);
@@ -167,19 +173,21 @@ function validateContent() {
 
 // ---------- 3. Showcase data ----------
 
-function buildCommunity(plan, passwordHashes, now) {
+function buildCommunity(plan, passwordHashes, avatars, now) {
   const people = [];
   const byKey = new Map();
 
   const addPerson = (data, { email, role, passwordHash }) => {
     const createdAt = new Date(now - data.joinedDaysAgo * DAY - between(1, 10) * HOUR);
+    const avatar = avatars.get(data.key);
     const doc = {
       _id: new mongoose.Types.ObjectId(),
-      username: data.username || data.key,
+      username: data.username,
       email,
       passwordHash,
       role,
       bio: data.bio,
+      ...(avatar && { avatar: { ...avatar, updatedAt: createdAt } }),
       createdAt,
       updatedAt: createdAt,
     };
@@ -200,7 +208,7 @@ function buildCommunity(plan, passwordHashes, now) {
   });
   for (const [index, user] of USERS.entries()) {
     addPerson(user, {
-      email: `${user.key}@example.com`,
+      email: user.email,
       role: 'user',
       passwordHash: passwordHashes.users[index],
     });
@@ -514,7 +522,7 @@ async function printSummary(people) {
   for (const p of people.slice(0, 2))
     log(`  ${p.doc.role.padEnd(5)} ${p.doc.username} -> ${p.doc.email}`);
   log(
-    `  user  ${people.length - 2} community accounts -> <username>@example.com (SEED_USER_PASSWORD)`
+    `  user  ${people.length - 2} community accounts -> first.last@example.com (SEED_USER_PASSWORD)`
   );
 }
 
@@ -556,7 +564,8 @@ async function main() {
     return;
   }
 
-  // Passwords are hashed before anything is deleted
+  // Avatars are cropped and passwords hashed before anything is deleted
+  const avatars = await renderAvatars([CURATOR, ...USERS]);
   const passwordHashes = {
     admin: await bcrypt.hash(readEnv('SEED_ADMIN_PASSWORD'), BCRYPT_ROUNDS),
     curator: await bcrypt.hash(readEnv('SEED_CURATOR_PASSWORD'), BCRYPT_ROUNDS),
@@ -564,7 +573,7 @@ async function main() {
       USERS.map(() => bcrypt.hash(readEnv('SEED_USER_PASSWORD'), BCRYPT_ROUNDS))
     ),
   };
-  const data = buildCommunity(plan, passwordHashes, Date.now());
+  const data = buildCommunity(plan, passwordHashes, avatars, Date.now());
 
   // 2. Backup. Any error here stops the script before the delete below.
   log('\n2/3 Backing up every collection');

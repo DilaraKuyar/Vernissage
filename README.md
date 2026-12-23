@@ -54,7 +54,7 @@ vernissage/
         ├── server.js             # DB connection and startup
         ├── config/               # env.js, db.js
         ├── controllers/  middleware/  models/  routes/  validators/
-        ├── scripts/              # seedDemo.js, seedShowcase.js, updateShowcaseArtworks.js
+        ├── scripts/              # seedDemo.js, seedShowcase.js, updateShowcase*.js
         ├── services/             # metService.js, cache.js
         ├── tests/                # Vitest + Supertest tests
         └── utils/
@@ -119,7 +119,7 @@ node src/scripts/seedDemo.js
 
 It creates an admin and a curator account and five published demo exhibitions in the database that `MONGODB_URI` points to.
 
-For a fuller showcase (15 fictional curators, about 30 exhibitions, follows, likes, comments, reactions and notifications) use `seedShowcase.js`. It also needs `SEED_USER_PASSWORD`. It **empties every collection except the Met artwork cache**, after writing a backup to `server/backups/` (ignored by git). It asks for the target explicitly:
+For a fuller showcase (15 fictional curators, about 30 exhibitions, follows, likes, comments, reactions and notifications) use `seedShowcase.js`. It also needs `SEED_USER_PASSWORD`. It **empties every collection except the Met artwork cache**, after writing a backup to `server/backups/` (ignored by git). That includes real accounts, so once people have signed up use the update scripts below instead. It asks for the target explicitly:
 
 ```bash
 cd server
@@ -132,6 +132,13 @@ When artworks in `showcaseData.js` change after the showcase is live, `updateSho
 ```bash
 node src/scripts/updateShowcaseArtworks.js --target=test --dry-run
 node src/scripts/updateShowcaseArtworks.js --target=production --confirm-production
+```
+
+`updateShowcaseUsers.js` does the same for people: it gives the demo curator and the 15 community accounts the names, emails and profile pictures from `showcaseData.js`. Passwords and all other accounts stay as they are. The pictures are square details of public-domain Met artworks, cropped with `sharp` (a dev dependency) from the `avatar` entry of each person:
+
+```bash
+node src/scripts/updateShowcaseUsers.js --target=test --dry-run
+node src/scripts/updateShowcaseUsers.js --target=production --confirm-production
 ```
 
 ## Environment variables
